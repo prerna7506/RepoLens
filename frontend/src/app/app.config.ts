@@ -51,10 +51,12 @@ const routes: Routes = [
   },
   { 
     path: 'repositories', 
+    canActivate: [authGuard],
     loadComponent: () => import('./core/components/repository/repository.component').then(m => m.RepositoryComponent)
   },
   {
   path: 'explore/:id',
+  canActivate: [authGuard],
   loadComponent: () => import('./core/components/code-explorer/code-explorer.component').then(m => m.CodeExplorerComponent)
 },
   { path: '**', redirectTo: '' }
