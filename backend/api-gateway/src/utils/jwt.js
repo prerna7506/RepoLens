@@ -1,12 +1,26 @@
 const jwt = require('jsonwebtoken');
 
-const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
+
+function accessSecret() {
+  const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET (or JWT_ACCESS_SECRET) is not set');
+  }
+  return secret;
+}
+
+function refreshSecret() {
+  if (process.env.JWT_REFRESH_SECRET) return process.env.JWT_REFRESH_SECRET;
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET (or JWT_REFRESH_SECRET) is not set');
+  }
+  return `${process.env.JWT_SECRET}:refresh`;
+}
 
 function signAccessToken(user) {
   return jwt.sign(
     { sub: user.id, username: user.username },
-    ACCESS_SECRET,
+    accessSecret(),
     { expiresIn: '15m' }
   );
 }
@@ -14,17 +28,17 @@ function signAccessToken(user) {
 function signRefreshToken(user) {
   return jwt.sign(
     { sub: user.id },
-    REFRESH_SECRET,
+    refreshSecret(),
     { expiresIn: '7d' }
   );
 }
 
 function verifyAccessToken(token) {
-  return jwt.verify(token, ACCESS_SECRET);
+  return jwt.verify(token, accessSecret());
 }
 
 function verifyRefreshToken(token) {
-  return jwt.verify(token, REFRESH_SECRET);
+  return jwt.verify(token, refreshSecret());
 }
 
 module.exports = {

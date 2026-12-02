@@ -9,7 +9,7 @@ import redis as redis_client
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
 from app.celery_app import celery_app
-from app.config import DATABASE_URL, REDIS_URL
+from app.config import DATABASE_URL, REDIS_URL, REDIS_SSL_KWARGS
 from app.logger import logger
 
 app = FastAPI(title="RepoLens Ingestion Worker")
@@ -32,6 +32,11 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+@app.api_route("/", methods=["GET", "HEAD"])
+def root():
+    return {"service": "RepoLens Ingestion Worker", "status": "running", "health": "/health"}
+
+
 @app.get("/health")
 def health():
     status = {"postgres": "down", "redis": "down", "worker": "ok","model":"loaded" if _model_ready() else "not_loaded",}
@@ -43,11 +48,10 @@ def health():
         logger.error("postgres_health_failed", error=str(e))
 
     try:
-        import ssl
         r = redis_client.Redis.from_url(
             REDIS_URL,
             socket_connect_timeout=5,
-            ssl_cert_reqs=ssl.CERT_NONE
+            **REDIS_SSL_KWARGS
         )
         r.ping()
         status["redis"] = "ok"
@@ -67,7 +71,6 @@ def get_task_status(task_id: str):
     }
 
 
-# ← ADD THESE at the bottom
 class IngestRequest(BaseModel):
     repo_id: str
     clone_url: str

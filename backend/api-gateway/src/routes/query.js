@@ -4,7 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { rateLimiter } = require('../middleware/rateLimiter');
 const { queryRepo, getHistory, getAllHistory, getQueryStats } = require('../controller/queryController');
 
-router.post('/', requireAuth, queryRepo);
+router.post('/', requireAuth, rateLimiter, queryRepo);
 
 router.get('/history', requireAuth, getAllHistory);
 

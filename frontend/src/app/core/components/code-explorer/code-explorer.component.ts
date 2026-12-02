@@ -28,15 +28,9 @@ interface OpenTab {
 @Component({
   selector: 'app-code-explorer',
   standalone: true,
-  imports: [
-    CommonModule,
-    RouterModule,
-    FileTreeComponent,
-    SidebarComponent,
-    SearchComponent
-  ],
+  imports: [CommonModule, RouterModule, FileTreeComponent, SidebarComponent, SearchComponent],
   templateUrl: './code-explorer.component.html',
-  styleUrls: ['./code-explorer.component.css']
+  styleUrls: ['./code-explorer.component.css'],
 })
 export class CodeExplorerComponent implements OnInit {
   repoId = '';
@@ -57,30 +51,28 @@ export class CodeExplorerComponent implements OnInit {
     private sanitizer: DomSanitizer,
     private router: Router,
     private cdr: ChangeDetectorRef,
-    @Inject(PLATFORM_ID) private platformId: Object
+    @Inject(PLATFORM_ID) private platformId: Object,
   ) {}
 
   ngOnInit() {
     this.repoId = this.route.snapshot.paramMap.get('id') || '';
     if (!isPlatformBrowser(this.platformId)) return;
 
-    this.repoService.getRepos().subscribe({
-      next: (res) => {
-        const repo = res.repos.find((r: any) => r.id === this.repoId);
-        if (repo) {
-          const { owner, name } = this.parseUrl(repo.github_url);
-          this.repoOwner = owner;
-          this.repoName = name;
-        }
+    this.repoService.getRepo(this.repoId).subscribe({
+      next: ({ repo }) => {
+        const { owner, name } = this.parseUrl(repo.github_url);
+        this.repoOwner = owner;
+        this.repoName = name;
+        this.cdr.detectChanges();
       },
       error: (err) => {
         console.error('Failed to load repo metadata:', err);
-      }
+      },
     });
   }
 
   onFileSelected(path: string) {
-    const existingIndex = this.openTabs.findIndex(t => t.path === path);
+    const existingIndex = this.openTabs.findIndex((t) => t.path === path);
     if (existingIndex >= 0) {
       this.activeTabIndex = existingIndex;
       this.activeTabPath = path;
@@ -92,7 +84,7 @@ export class CodeExplorerComponent implements OnInit {
       name: path.split('/').pop() || path,
       lines: [],
       language: this.guessLanguage(path),
-      loading: true
+      loading: true,
     };
 
     this.openTabs.push(tab);
@@ -110,7 +102,7 @@ export class CodeExplorerComponent implements OnInit {
         tab.loading = false;
         console.error('getFileContent error:', err);
         this.cdr.detectChanges();
-      }
+      },
     });
   }
 
@@ -135,7 +127,7 @@ export class CodeExplorerComponent implements OnInit {
   get activeFileViewers(): ActiveUser[] {
     const path = this.activeTab?.path;
     if (!path) return [];
-    return this.activeUsers.filter(u => u.currentFile === path);
+    return this.activeUsers.filter((u) => u.currentFile === path);
   }
 
   fileName(path: string): string {
@@ -160,8 +152,15 @@ export class CodeExplorerComponent implements OnInit {
   private guessLanguage(path: string): string {
     const ext = path.split('.').pop() || '';
     const map: Record<string, string> = {
-      ts: 'TypeScript', tsx: 'TypeScript', js: 'JavaScript', jsx: 'JavaScript',
-      py: 'Python', json: 'JSON', md: 'Markdown', css: 'CSS', html: 'HTML'
+      ts: 'TypeScript',
+      tsx: 'TypeScript',
+      js: 'JavaScript',
+      jsx: 'JavaScript',
+      py: 'Python',
+      json: 'JSON',
+      md: 'Markdown',
+      css: 'CSS',
+      html: 'HTML',
     };
     return map[ext] || 'Plain Text';
   }
@@ -172,8 +171,7 @@ export class CodeExplorerComponent implements OnInit {
 
     const keywords =
       /\b(import|export|const|let|var|function|return|if|else|for|while|new|class|interface|extends|implements|from|as|async|await|try|catch|throw|typeof|in|of|void|this|public|private|protected|readonly|static|yield)\b/g;
-    const types =
-      /\b(string|number|boolean|any|unknown|void|null|undefined|true|false)\b/g;
+    const types = /\b(string|number|boolean|any|unknown|void|null|undefined|true|false)\b/g;
 
     return code.split('\n').map((rawLine) => {
       let line = escapeHtml(rawLine);
@@ -182,7 +180,7 @@ export class CodeExplorerComponent implements OnInit {
 
       line = line.replace(
         /(&#39;|'|")((?:\\.|(?!\1).)*)\1/g,
-        (m) => `<span class="tok-string">${m}</span>`
+        (m) => `<span class="tok-string">${m}</span>`,
       );
 
       line = line.replace(keywords, '<span class="tok-keyword">$1</span>');

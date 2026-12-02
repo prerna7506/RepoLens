@@ -24,6 +24,10 @@ export class RepoService {
     return this.http.get<{ repos: Repo[] }>('/api/repos');
   }
 
+  getRepo(id: string): Observable<{ repo: Repo }> {
+    return this.http.get<{ repo: Repo }>(`/api/repos/${id}`);
+  }
+  
   createRepo(githubUrl: string): Observable<{ repo: Repo; task_id: string }> {
     return this.http.post<{ repo: Repo; task_id: string }>('/api/repos', {
       github_url: githubUrl

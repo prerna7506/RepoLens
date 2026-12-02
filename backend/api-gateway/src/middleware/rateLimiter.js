@@ -7,7 +7,7 @@ const MAX_REQUESTS = 20;
 async function rateLimiter(req, res, next) {
   try {
     const userId = req.user?.id;
-    if (!userId) return next();
+    if (!userId || !redisClient.isReady) return next();
 
     const key = `ratelimit:${userId}:queries`;
     const now = Date.now();

@@ -27,6 +27,10 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(requestLogger);
 
+app.get('/', (req, res) => {
+  res.json({ service: 'RepoLens API', status: 'running', health: '/health' });
+});
+
 app.use('/health', healthRoutes);
 app.use('/auth', authRoutes);
 app.use('/api/users', userRoutes);  

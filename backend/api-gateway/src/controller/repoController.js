@@ -122,14 +122,13 @@ async function getRepo(req, res, next) {
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `SELECT r.id, r.github_url, r.status, r.task_id, r.created_at, r.updated_at,
+      `SELECT r.id, r.github_url, r.status, r.created_at, r.updated_at,
               r.last_indexed_commit, COUNT(f.id) as file_count
-      FROM repos r
-      LEFT JOIN files f ON f.repo_id = r.id
-      WHERE r.user_id = $1
-      GROUP BY r.id
-      ORDER BY r.created_at DESC`,
-      [req.user.id]
+       FROM repos r
+       LEFT JOIN files f ON f.repo_id = r.id
+       WHERE r.id = $1
+       GROUP BY r.id`,
+      [id]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ error: 'Repo not found' });
@@ -144,6 +143,13 @@ async function getTaskStatus(req, res, next) {
   try {
     const { taskId } = req.params;
     const response = await axios.get(`${WORKER_URL}/tasks/${taskId}`);
+    const owned = await pool.query(
+      'SELECT 1 FROM repos WHERE task_id = $1 AND user_id = $2',
+      [taskId, req.user.id]
+    );
+    if (!owned.rows[0]) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
     res.json(response.data);
   } catch (err) {
     next(err);
@@ -179,8 +185,8 @@ async function getFileContent(req, res, next) {
     }
 
     const result = await pool.query(
-      `SELECT github_url, last_indexed_commit FROM repos WHERE id = $1 AND user_id = $2`,
-      [id, req.user.id]
+      `SELECT github_url, last_indexed_commit FROM repos WHERE id = $1`,
+      [id]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ error: 'Repo not found' });

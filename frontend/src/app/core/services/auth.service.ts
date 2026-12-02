@@ -82,7 +82,7 @@ export class AuthService {
   }
 
   logout(): void {
-    this.http.post('/api/auth/logout', {}, { withCredentials: true }).subscribe({
+    this.http.post('/auth/logout', {}, { withCredentials: true }).subscribe({
       next: () => this.finishLogout(),
       error: () => this.finishLogout()
     });

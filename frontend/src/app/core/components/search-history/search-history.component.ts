@@ -79,7 +79,7 @@ export class SearchHistoryComponent implements OnInit {
           this.allEntries = (histRes.queries || []).map((q) => ({
             id: q.id,
             repoId: q.repo_id,
-            repoName: repoNameMap.get(q.repo_id) || 'unknown',
+            repoName: repoNameMap.get(q.repo_id) || this.shortName(q.github_url),
             question: q.question,
             answer: q.answer,
             created_at: q.created_at,

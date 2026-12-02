@@ -6,8 +6,8 @@ import {
   PLATFORM_ID,
   ElementRef,
   ViewChild,
-  HostListener,        
-  ChangeDetectorRef
+  HostListener,
+  ChangeDetectorRef,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -45,14 +45,9 @@ interface FileTab {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [
-    FormsModule,
-    FileTreeComponent,
-    QueryHistoryComponent,
-    FormatMessagePipe
-  ],
+  imports: [FormsModule, FileTreeComponent, QueryHistoryComponent, FormatMessagePipe],
   templateUrl: './chat.component.html',
-  styleUrl: './chat.component.css'
+  styleUrl: './chat.component.css',
 })
 export class ChatComponent implements OnInit, OnDestroy {
   repoId = '';
@@ -71,8 +66,8 @@ export class ChatComponent implements OnInit, OnDestroy {
   highlightRange: { start: number; end: number } | null = null;
 
   @ViewChild('codeScroll') codeScrollRef?: ElementRef<HTMLDivElement>;
-  @ViewChild('resizer') resizerRef!: ElementRef<HTMLDivElement>;  
-  private isResizing = false; 
+  @ViewChild('resizer') resizerRef!: ElementRef<HTMLDivElement>;
+  private isResizing = false;
 
   constructor(
     private route: ActivatedRoute,
@@ -82,7 +77,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     private repoService: RepoService,
     private sanitizer: DomSanitizer,
     private cdr: ChangeDetectorRef,
-    @Inject(PLATFORM_ID) private platformId: Object
+    @Inject(PLATFORM_ID) private platformId: Object,
   ) {}
 
   ngOnInit() {
@@ -97,16 +92,13 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   private loadRepoMeta() {
-    this.repoService.getRepos().subscribe({
-      next: (res) => {
-        const repo = res.repos.find((r: Repo) => r.id === this.repoId);
-        if (repo) {
-          this.repoUrl = repo.github_url;
-          this.repoFileCount = repo.file_count || '—';
-        }
+    this.repoService.getRepo(this.repoId).subscribe({
+      next: ({ repo }) => {
+        this.repoUrl = repo.github_url;
+        this.repoFileCount = repo.file_count || '—';
         this.cdr.detectChanges();
       },
-      error: () => {}
+      error: () => {},
     });
   }
 
@@ -144,7 +136,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         content: data.answer,
         citations: data.citations,
         username: data.username,
-        timestamp: data.timestamp
+        timestamp: data.timestamp,
       });
       this.scrollToBottom();
       this.cdr.detectChanges();
@@ -161,14 +153,14 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.messages.push({ role: 'user', content: userMessage });
     this.messages.push({ role: 'assistant', content: '', loading: true });
     this.cdr.detectChanges();
-    this.scrollToBottom();  
+    this.scrollToBottom();
     this.queryService.ask(userMessage, this.repoId).subscribe({
       next: (res) => {
         this.messages[this.messages.length - 1] = {
           role: 'assistant',
           content: res.answer,
           citations: res.citations,
-          loading: false
+          loading: false,
         };
         this.isLoading = false;
         this.scrollToBottom();
@@ -176,31 +168,31 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.socketService.emitNewQuery({
           question: userMessage,
           answer: res.answer,
-          citations: res.citations
+          citations: res.citations,
         });
       },
       error: () => {
         this.messages[this.messages.length - 1] = {
           role: 'assistant',
           content: 'Something went wrong. Please try again.',
-          loading: false
+          loading: false,
         };
         this.isLoading = false;
-        this.scrollToBottom();  
+        this.scrollToBottom();
         this.cdr.detectChanges();
-      }
+      },
     });
   }
 
   onHistoryItemSelected(item: any) {
-  this.activeDrawer = null;
-  this.cdr.detectChanges();
+    this.activeDrawer = null;
+    this.cdr.detectChanges();
     this.messages.push({ role: 'user', content: item.question });
     this.messages.push({
       role: 'assistant',
       content: item.answer,
       citations: item.sources || [],
-      loading: false
+      loading: false,
     });
 
     this.scrollToBottom();
@@ -239,7 +231,6 @@ export class ChatComponent implements OnInit, OnDestroy {
   toggleDrawer(drawer: 'files' | 'history') {
     this.activeDrawer = this.activeDrawer === drawer ? null : drawer;
   }
-
 
   startResize(event: MouseEvent | TouchEvent): void {
     this.isResizing = true;
@@ -335,7 +326,7 @@ export class ChatComponent implements OnInit, OnDestroy {
       error: () => {
         tab.error = 'Could not load file content.';
         tab.loading = false;
-      }
+      },
     });
   }
 
@@ -388,7 +379,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 
       line = line.replace(
         /(&#39;|'|")((?:\\.|(?!\1).)*)\1/g,
-        (m) => `<span class="tok-string">${m}</span>`
+        (m) => `<span class="tok-string">${m}</span>`,
       );
 
       line = line.replace(/(\/\/.*$)/, '<span class="tok-comment">$1</span>');

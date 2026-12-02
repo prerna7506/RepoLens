@@ -49,7 +49,7 @@ function initSocket(server) {
     // Broadcast new query to room
     socket.on('query:new', (data) => {
       const repoId = socket.data.repoId;
-      if (!repoId) return;
+      if (!repoId || typeof data?.answer !== 'string') return;
       socket.to(repoId).emit('query:shared', {
         username: socket.data.username,
         question: data.question,
@@ -62,7 +62,7 @@ function initSocket(server) {
     // Broadcast file viewing presence
     socket.on('cursor:file', (data) => {
       const repoId = socket.data.repoId;
-      if (!repoId) return;
+      if (!repoId || !data) return;
       socket.to(repoId).emit('cursor:file', {
         userId: socket.data.userId,
         username: socket.data.username,
