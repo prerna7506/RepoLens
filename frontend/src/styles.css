@@ -5,3 +5,120 @@ html, body {
   background: #0B1120;
   min-height: 100vh;
 }
+
+/* ===== Shared animations ===== */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+/* ===== Shared page layout (dashboard, repository, search-history, setting) ===== */
+.dashboard-layout {
+  display: flex;
+  height: 100vh;
+  background: #0b0f19;
+}
+
+.main-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: 230px;
+}
+
+.content-area {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.content-area::-webkit-scrollbar { width: 8px; }
+.content-area::-webkit-scrollbar-track { background: transparent; }
+.content-area::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 4px;
+}
+
+/* ===== Page header (repository, search-history, setting) ===== */
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+  flex-wrap: wrap;
+}
+
+.header-text h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+
+.header-text p {
+  margin: 0;
+  font-size: 15px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* ===== Search box + state messages (repository, search-history) ===== */
+.search-box:focus-within { border-color: #6366f1; }
+
+.search-box input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #f8fafc;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.search-box input::placeholder { color: #475569; }
+
+.state-msg {
+  padding: 64px 24px;
+  text-align: center;
+  color: #475569;
+  font-size: 15px;
+}
+
+.state-msg.error { color: #f87171; }
+
+/* ===== Code viewer (chat, code-explorer) ===== */
+.code-tabs {
+  display: flex;
+  overflow-x: auto;
+}
+
+.code-line {
+  display: flex;
+  padding: 0 14px;
+}
+
+.line-number {
+  flex-shrink: 0;
+  width: 40px;
+  text-align: right;
+  padding-right: 16px;
+  color: #3d4459;
+  user-select: none;
+}
+
+.line-content {
+  white-space: pre;
+  color: #d1d5e0;
+}
+
+/* Syntax tokens (global, so no ::ng-deep needed) */
+.line-content .tok-keyword { color: #c792ea; }
+.line-content .tok-type    { color: #82aaff; }
+.line-content .tok-string  { color: #a3e635; }
+.line-content .tok-comment { color: #6b7280; font-style: italic; }
