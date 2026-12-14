@@ -1,6 +1,6 @@
 import ssl
 from celery import Celery
-from app.config import REDIS_URL
+from app.config import REDIS_URL, REDIS_USE_SSL
 
 celery_app = Celery(
     "ingestion_worker",
@@ -37,7 +37,9 @@ celery_app.conf.update(
 
     worker_prefetch_multiplier=1,
     task_acks_late=True,
-
-    broker_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
-    redis_backend_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
 )
+if REDIS_USE_SSL:
+    celery_app.conf.update(
+        broker_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
+        redis_backend_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
+    )

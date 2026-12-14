@@ -8,6 +8,14 @@ function isValidGithubUrl(url) {
   return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\.git)?$/.test(url);
 }
 
+async function userOwnsRepo(repoId, userId) {
+  const result = await pool.query(
+    'SELECT 1 FROM repos WHERE id = $1 AND user_id = $2',
+    [repoId, userId]
+  );
+  return result.rowCount > 0;
+}
+
 async function createRepo(req, res, next) {
   try {
     const { github_url } = req.body;
@@ -126,9 +134,9 @@ async function getRepo(req, res, next) {
               r.last_indexed_commit, COUNT(f.id) as file_count
        FROM repos r
        LEFT JOIN files f ON f.repo_id = r.id
-       WHERE r.id = $1
+       WHERE r.id = $1 AND r.user_id = $2
        GROUP BY r.id`,
-      [id]
+      [id, req.user.id]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ error: 'Repo not found' });
@@ -142,7 +150,6 @@ async function getRepo(req, res, next) {
 async function getTaskStatus(req, res, next) {
   try {
     const { taskId } = req.params;
-    const response = await axios.get(`${WORKER_URL}/tasks/${taskId}`);
     const owned = await pool.query(
       'SELECT 1 FROM repos WHERE task_id = $1 AND user_id = $2',
       [taskId, req.user.id]
@@ -150,6 +157,7 @@ async function getTaskStatus(req, res, next) {
     if (!owned.rows[0]) {
       return res.status(404).json({ error: 'Task not found' });
     }
+    const response = await axios.get(`${WORKER_URL}/tasks/${taskId}`);
     res.json(response.data);
   } catch (err) {
     next(err);
@@ -159,6 +167,9 @@ async function getTaskStatus(req, res, next) {
 async function getRepoFiles(req, res, next) {
   try {
     const { id } = req.params;
+    if (!(await userOwnsRepo(id, req.user.id))) {
+      return res.status(404).json({ error: 'Repo not found' });
+    }
     const result = await pool.query(
       `SELECT path, language, index_status, size_bytes
        FROM files
@@ -185,8 +196,8 @@ async function getFileContent(req, res, next) {
     }
 
     const result = await pool.query(
-      `SELECT github_url, last_indexed_commit FROM repos WHERE id = $1`,
-      [id]
+      `SELECT github_url, last_indexed_commit FROM repos WHERE id = $1 AND user_id = $2`,
+      [id, req.user.id]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ error: 'Repo not found' });

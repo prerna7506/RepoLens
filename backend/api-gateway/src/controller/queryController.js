@@ -4,11 +4,22 @@ const { logger } = require('../utils/logger');
 const { get_encoding } = require('tiktoken');
 const axios = require('axios');
 
+let client = null;
 
-const client = new OpenAI({
-    apiKey: process.env.GROQ_API_KEY,
-    baseURL: 'https://api.groq.com/openai/v1'
-});
+function getLLMClient() {
+    if (!process.env.GROQ_API_KEY) {
+        const err = new Error('GROQ_API_KEY is not configured on the server');
+        err.status = 503;
+        throw err;
+    }
+    if (!client) {
+        client = new OpenAI({
+            apiKey: process.env.GROQ_API_KEY,
+            baseURL: 'https://api.groq.com/openai/v1'
+        });
+    }
+    return client;
+}
 
 const enc = get_encoding('cl100k_base');
 
@@ -79,7 +90,14 @@ async function queryRepo(req, res, next) {
     try {
         const { question, repo_id } = req.body;
         const userId = req.user.id;
-
+        const llm = getLLMClient();
+        const owned = await pool.query(
+            'SELECT 1 FROM repos WHERE id = $1 AND user_id = $2',
+            [repo_id, userId]
+        );
+        if (!owned.rows[0]) {
+            return res.status(404).json({ error: 'Repo not found' });
+        }
         if (!question || !repo_id) {
             return res.status(400).json({
                 error: 'question and repo_id are required'
@@ -144,7 +162,7 @@ async function queryRepo(req, res, next) {
             .join('\n\n---\n\n');
 
         // 7. Groq LLM generation (gpt-oss-120b, strict JSON schema)
-        const completion = await client.chat.completions.create({
+        const completion = await llm.chat.completions.create({
             model: 'openai/gpt-oss-120b',
             messages: [
                 {

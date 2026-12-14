@@ -13,7 +13,7 @@ import tree_sitter_javascript as tsjavascript
 import tree_sitter_typescript as tstypescript
 
 from app.celery_app import celery_app
-from app.config import DATABASE_URL, REDIS_URL
+from app.config import DATABASE_URL, REDIS_URL, REDIS_SSL_KWARGS
 from app.logger import logger
 
 import redis as redis_client
@@ -42,7 +42,7 @@ TS_LANGUAGE = Language(tstypescript.language_typescript(), "typescript")
 redis = redis_client.Redis.from_url(
     REDIS_URL,
     decode_responses=True,
-    ssl_cert_reqs=None
+    **REDIS_SSL_KWARGS
 )
 
 CACHE_TTL_SECONDS = 86400 * 7  # 7 days
