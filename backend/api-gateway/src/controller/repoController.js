@@ -3,9 +3,21 @@ const pool = require('../db/db_connection');
 const { logger } = require('../utils/logger');
 
 const WORKER_URL = process.env.WORKER_URL || 'http://localhost:8000';
+const STALE_MINUTES = parseInt(process.env.INGEST_STALE_MINUTES || '45', 10);
+const IN_PROGRESS_STATUSES = ['pending', 'queued', 'cloning', 'parsing', 'embedding'];
 
 function isValidGithubUrl(url) {
   return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\.git)?$/.test(url);
+}
+
+async function failStaleRepos(userId) {
+  await pool.query(
+    `UPDATE repos SET status = 'failed'
+     WHERE user_id = $1
+       AND status = ANY($2::text[])
+       AND COALESCE(updated_at, created_at) < now() - make_interval(mins => $3::int)`,
+    [userId, IN_PROGRESS_STATUSES, STALE_MINUTES]
+  );
 }
 
 async function userOwnsRepo(repoId, userId) {
@@ -20,7 +32,7 @@ async function createRepo(req, res, next) {
   try {
     const { github_url } = req.body;
     const userId = req.user.id;
-
+    await failStaleRepos(userId);
     if (!github_url) {
       return res.status(400).json({ error: 'github_url is required' });
     }
@@ -110,6 +122,7 @@ async function createRepo(req, res, next) {
 
 async function listRepos(req, res, next) {
   try {
+    await failStaleRepos(req.user.id);
     const result = await pool.query(
       `SELECT r.id, r.github_url, r.status, r.task_id, r.created_at,
               r.last_indexed_commit, COUNT(f.id) as file_count
@@ -129,6 +142,7 @@ async function listRepos(req, res, next) {
 async function getRepo(req, res, next) {
   try {
     const { id } = req.params;
+    await failStaleRepos(req.user.id);
     const result = await pool.query(
       `SELECT r.id, r.github_url, r.status, r.created_at, r.updated_at,
               r.last_indexed_commit, COUNT(f.id) as file_count

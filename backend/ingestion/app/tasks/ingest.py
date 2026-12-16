@@ -15,6 +15,7 @@ import tree_sitter_typescript as tstypescript
 from app.celery_app import celery_app
 from app.config import DATABASE_URL, REDIS_URL, REDIS_SSL_KWARGS
 from app.logger import logger
+from celery.exceptions import SoftTimeLimitExceeded
 
 import redis as redis_client
 
@@ -47,10 +48,6 @@ redis = redis_client.Redis.from_url(
 
 CACHE_TTL_SECONDS = 86400 * 7  # 7 days
 
-# ── File-type configuration ────────────────────────────────
-# Extension -> language label stored in files.language.
-# Longer/more specific extensions must be checked before shorter ones
-# (handled by sorting in get_language()), e.g. ".test.ts" vs ".ts".
 ALLOWED_EXTENSIONS = {
     ".ts": "typescript",
     ".tsx": "typescript",
@@ -81,12 +78,8 @@ ALLOWED_EXTENSIONS = {
     ".vue": "vue",
 }
 
-# Languages that have a Tree-sitter grammar wired up above — everything
-# else falls back to generic line-block chunking (chunk_generic()).
 AST_SUPPORTED_LANGUAGES = {"javascript", "typescript"}
 
-# Suffixes to always skip regardless of extension match (tests, minified,
-# lockfiles, sourcemaps — low value / noisy / huge).
 SKIP_SUFFIXES = (
     ".spec.ts", ".test.ts", ".test.js", ".test.tsx", ".test.jsx",
     ".min.js", ".min.css", ".map",
@@ -106,13 +99,11 @@ def get_language(filename: str):
     return None
 
 
-# ── Helpers ────────────────────────────────────────────────
 def get_db():
     return psycopg2.connect(DATABASE_URL)
 
 def sha256(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()
-
 
 def chunk_generic(code: str, max_lines: int = 150, overlap: int = 20):
     """Fallback chunker for any language without a Tree-sitter grammar.
@@ -151,7 +142,6 @@ def chunk_generic(code: str, max_lines: int = 150, overlap: int = 20):
         i += step
 
     return chunks
-
 
 def parse_ast(code: str, language: str):
     """Extract chunks from code using Tree-sitter AST (JS/TS only)."""
@@ -238,7 +228,6 @@ def parse_ast(code: str, language: str):
 
     return chunks
 
-
 def parse_file(code: str, language: str):
     """Dispatch to AST parsing for JS/TS, generic line-block chunking
     for everything else."""
@@ -246,9 +235,18 @@ def parse_file(code: str, language: str):
         return parse_ast(code, language)
     return chunk_generic(code)
 
+def mark_repo_failed(repo_id: str):
+    try:
+        fail_db = psycopg2.connect(DATABASE_URL)
+        fail_cur = fail_db.cursor()
+        fail_cur.execute("UPDATE repos SET status = %s WHERE id = %s", ("failed", repo_id))
+        fail_db.commit()
+        fail_db.close()
+    except Exception as inner_e:
+        logger.error("failed_to_mark_repo_failed", error=str(inner_e), repo_id=repo_id)
 
-# ── Main Celery task ───────────────────────────────────────
 @celery_app.task(bind=True, name="ingest_repo")
+
 def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None):
     """Main ingestion task — supports full and delta indexing."""
     tmp_dir = None
@@ -559,16 +557,13 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
             },
         }
 
+    except SoftTimeLimitExceeded:
+        logger.error("ingestion_timed_out", repo_id=repo_id)
+        mark_repo_failed(repo_id)
+        raise
     except Exception as e:
         logger.error("ingestion_failed", error=str(e), repo_id=repo_id)
-        try:
-            fail_db = psycopg2.connect(DATABASE_URL)
-            fail_cur = fail_db.cursor()
-            fail_cur.execute("UPDATE repos SET status = %s WHERE id = %s", ("failed", repo_id))
-            fail_db.commit()
-            fail_db.close()
-        except Exception as inner_e:
-            logger.error("failed_to_mark_repo_failed", error=str(inner_e), repo_id=repo_id)
+        mark_repo_failed(repo_id)
         raise
     finally:
         if tmp_dir and os.path.exists(tmp_dir):
