@@ -23,6 +23,11 @@ import redis as redis_client
 EMBED_MODEL_NAME = "BAAI/bge-small-en-v1.5"
 _model = None
 
+EMBED_TASK_BATCH = int(os.getenv("EMBED_TASK_BATCH", "128"))
+# Texts fed to the model at once. Lower = less memory.
+EMBED_MODEL_BATCH = int(os.getenv("EMBED_MODEL_BATCH", "16"))
+
+
 def get_model():
     global _model
     if _model is None:
@@ -33,7 +38,7 @@ def get_model():
 
 def embed_texts(texts):
     model = get_model()
-    return[vector.tolist() for vector in model.embed(list(texts))]
+    return [vector.tolist() for vector in model.embed(list(texts), batch_size=EMBED_MODEL_BATCH)]
 
 # ── Tree-sitter languages ──────────────────────────────────
 JS_LANGUAGE = Language(tsjavascript.language(), "javascript")
@@ -48,6 +53,7 @@ redis = redis_client.Redis.from_url(
 
 CACHE_TTL_SECONDS = 86400 * 7  # 7 days
 
+# ── File-type configuration ────────────────────────────────
 ALLOWED_EXTENSIONS = {
     ".ts": "typescript",
     ".tsx": "typescript",
@@ -78,8 +84,12 @@ ALLOWED_EXTENSIONS = {
     ".vue": "vue",
 }
 
+# Languages that have a Tree-sitter grammar wired up above — everything
+# else falls back to generic line-block chunking (chunk_generic()).
 AST_SUPPORTED_LANGUAGES = {"javascript", "typescript"}
 
+# Suffixes to always skip regardless of extension match (tests, minified,
+# lockfiles, sourcemaps — low value / noisy / huge).
 SKIP_SUFFIXES = (
     ".spec.ts", ".test.ts", ".test.js", ".test.tsx", ".test.jsx",
     ".min.js", ".min.css", ".map",
@@ -99,11 +109,13 @@ def get_language(filename: str):
     return None
 
 
+# ── Helpers ────────────────────────────────────────────────
 def get_db():
     return psycopg2.connect(DATABASE_URL)
 
 def sha256(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()
+
 
 def chunk_generic(code: str, max_lines: int = 150, overlap: int = 20):
     """Fallback chunker for any language without a Tree-sitter grammar.
@@ -142,6 +154,7 @@ def chunk_generic(code: str, max_lines: int = 150, overlap: int = 20):
         i += step
 
     return chunks
+
 
 def parse_ast(code: str, language: str):
     """Extract chunks from code using Tree-sitter AST (JS/TS only)."""
@@ -228,12 +241,14 @@ def parse_ast(code: str, language: str):
 
     return chunks
 
+
 def parse_file(code: str, language: str):
     """Dispatch to AST parsing for JS/TS, generic line-block chunking
     for everything else."""
     if language in AST_SUPPORTED_LANGUAGES:
         return parse_ast(code, language)
     return chunk_generic(code)
+
 
 def mark_repo_failed(repo_id: str):
     try:
@@ -245,10 +260,60 @@ def mark_repo_failed(repo_id: str):
     except Exception as inner_e:
         logger.error("failed_to_mark_repo_failed", error=str(inner_e), repo_id=repo_id)
 
-@celery_app.task(bind=True, name="ingest_repo")
 
+def write_cache_for_finished_files(cur, db, file_ids):
+    """For files whose chunks are now all embedded: cache chunks + vectors in
+    Redis (so a re-index of unchanged files is instant) and mark them embedded."""
+    if not file_ids:
+        return
+    cur.execute(
+        """SELECT f.id, f.content_hash FROM files f
+           WHERE f.id = ANY(%s::uuid[])
+             AND NOT EXISTS (
+               SELECT 1 FROM chunks c
+               LEFT JOIN embeddings e ON e.chunk_id = c.id
+               WHERE c.file_id = f.id AND e.chunk_id IS NULL
+             )""",
+        (list(file_ids),)
+    )
+    for file_id, content_hash in cur.fetchall():
+        cur.execute(
+            """SELECT c.type, c.name, c.content, c.start_line, c.end_line,
+                      e.embedding::text
+               FROM chunks c JOIN embeddings e ON e.chunk_id = c.id
+               WHERE c.file_id = %s
+               ORDER BY c.start_line""",
+            (file_id,)
+        )
+        payload = [
+            {
+                "type": t, "name": n, "content": content,
+                "start_line": s, "end_line": e_line,
+                "vector": json.loads(vec_text),
+            }
+            for t, n, content, s, e_line, vec_text in cur.fetchall()
+        ]
+        if payload and content_hash:
+            try:
+                redis.setex(
+                    f"embed:cache:{content_hash}",
+                    CACHE_TTL_SECONDS,
+                    json.dumps(payload)
+                )
+            except Exception as cache_err:
+                # The cache is only an optimisation — never fail indexing for it
+                logger.warning("cache_write_failed", error=str(cache_err))
+        cur.execute(
+            "UPDATE files SET index_status = 'embedded' WHERE id = %s",
+            (file_id,)
+        )
+    db.commit()
+
+
+# ── Task 1: clone + parse, then hand off to the embedding tasks ──
+@celery_app.task(bind=True, name="ingest_repo")
 def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None):
-    """Main ingestion task — supports full and delta indexing."""
+    """Clones and chunks the repo, then queues embed_repo_batch."""
     tmp_dir = None
     db = None
 
@@ -266,12 +331,28 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
         )
         db.commit()
 
-        # Shallow clone
         tmp_dir = tempfile.mkdtemp()
         repo = git.Repo.clone_from(
             github_url, tmp_dir, depth=1, single_branch=True
         )
         commit_sha = repo.head.commit.hexsha
+
+        # Full re-index: clear old chunks first, otherwise every re-index
+        # inserts a second copy of every chunk.
+        if not is_delta:
+            cur.execute(
+                """DELETE FROM embeddings WHERE chunk_id IN (
+                     SELECT c.id FROM chunks c
+                     JOIN files f ON f.id = c.file_id
+                     WHERE f.repo_id = %s
+                   )""",
+                (repo_id,)
+            )
+            cur.execute(
+                "DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE repo_id = %s)",
+                (repo_id,)
+            )
+            db.commit()
 
         self.update_state(state="PARSING")
         cur.execute(
@@ -280,25 +361,18 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
         )
         db.commit()
 
-        all_chunks = []
-        # file_id -> {"hash": content_hash, "chunks": [chunk dicts incl. db_id]}
-        # Used to rebuild a full cache payload (chunks + vectors) after embedding,
-        # so cache hits and cache misses store/read the exact same shape.
-        file_chunk_cache = {}
-
-        # Diagnostic counters — surfaced in the task's return value so a
-        # zero-file ingestion is explainable without a manual DB query.
         walked_total = 0
         skipped_no_language = 0
         skipped_filename_or_suffix = 0
         skipped_empty_or_unreadable = 0
         skipped_too_large = 0
+        chunks_created = 0
 
         for root, dirs, files in os.walk(tmp_dir):
             dirs[:] = [
                 d for d in dirs
                 if d not in ["node_modules", ".git", "dist", "build", ".angular",
-                              "__pycache__", ".next", "venv", ".venv", "vendor"]
+                             "__pycache__", ".next", "venv", ".venv", "vendor"]
             ]
 
             for filename in files:
@@ -314,12 +388,11 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                 language = get_language(filename)
                 if language is None:
                     skipped_no_language += 1
-                    continue  # unsupported/binary file type — still excluded
+                    continue
 
                 filepath = os.path.join(root, filename)
                 rel_path = os.path.relpath(filepath, tmp_dir).replace("\\", "/")
 
-                # Delta mode: skip files not in changed_files list
                 if is_delta and rel_path not in changed_files:
                     continue
 
@@ -334,19 +407,14 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                     skipped_empty_or_unreadable += 1
                     continue
 
-                # Skip very large files outright (e.g. bundled/generated JSON)
-                # rather than producing dozens of low-value chunks.
-                if len(content) > 2_000_000:  # ~2MB of text
+                if len(content) > 2_000_000:
                     logger.warning("file_too_large_skipped", path=rel_path)
                     skipped_too_large += 1
                     continue
 
                 content_hash = sha256(content)
-                # ✅ byte size of the file, used by the frontend's GitHub-style
-                # language bar (weighted by bytes, not file count).
                 size_bytes = len(content.encode("utf-8"))
 
-                # Delta mode: delete old chunks for this file first
                 if is_delta:
                     cur.execute(
                         """DELETE FROM chunks WHERE file_id IN (
@@ -356,7 +424,6 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                     )
                     db.commit()
 
-                # Upsert file record
                 cur.execute(
                     """INSERT INTO files
                        (repo_id, path, content_hash, language, index_status, size_bytes)
@@ -380,12 +447,12 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                 file_id = str(row[0])
                 db.commit()
 
-                # ── Check embedding cache ──────────────────────────
-                # Cache stores the full chunk payload (metadata + vector) as JSON,
-                # not just a boolean flag. A hit means we can insert chunks +
-                # embeddings directly without re-parsing or re-embedding.
-                cache_key = f"embed:cache:{content_hash}"
-                cached = redis.get(cache_key)
+                # ── Cache hit: chunks + vectors already known, no embedding needed
+                cached = None
+                try:
+                    cached = redis.get(f"embed:cache:{content_hash}")
+                except Exception as cache_err:
+                    logger.warning("cache_read_failed", error=str(cache_err))
 
                 if cached:
                     try:
@@ -393,33 +460,24 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                         if not isinstance(cached_data, list):
                             raise ValueError("cached payload is not a list")
                     except (json.JSONDecodeError, ValueError):
-                        # Stale/legacy cache entry (e.g. old boolean "1" flag).
-                        # Treat as a miss instead of crashing the whole task.
                         logger.warning("cache_payload_invalid", path=rel_path)
                         cached_data = None
 
                     if cached_data is not None:
-                        logger.info("cache_hit", path=rel_path)
                         for c in cached_data:
                             cur.execute(
                                 """INSERT INTO chunks
                                    (file_id, type, name, content, start_line, end_line)
                                    VALUES (%s, %s, %s, %s, %s, %s)
                                    RETURNING id""",
-                                (
-                                    file_id,
-                                    c["type"],
-                                    c["name"],
-                                    c["content"],
-                                    c["start_line"],
-                                    c["end_line"]
-                                )
+                                (file_id, c["type"], c["name"], c["content"],
+                                 c["start_line"], c["end_line"])
                             )
                             new_chunk_id = cur.fetchone()[0]
                             cur.execute(
                                 """INSERT INTO embeddings (chunk_id, embedding, model_name)
                                    VALUES (%s, %s, %s)""",
-                                (new_chunk_id, c["vector"], "BAAI/bge-small-en-v1.5")
+                                (new_chunk_id, c["vector"], EMBED_MODEL_NAME)
                             )
                         cur.execute(
                             "UPDATE files SET index_status = 'embedded' WHERE id = %s",
@@ -428,126 +486,55 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                         db.commit()
                         continue
 
-                # Parse — AST for JS/TS, generic block-chunking otherwise
+                # ── Cache miss: store chunks now, embed them in the batch tasks
                 chunks = parse_file(content, language)
                 if not chunks:
                     continue
 
-                # Store chunks
-                for chunk in chunks:
-                    cur.execute(
-                        """INSERT INTO chunks
-                           (file_id, type, name, content, start_line, end_line)
-                           VALUES (%s, %s, %s, %s, %s, %s)
-                           RETURNING id""",
-                        (
-                            file_id,
-                            chunk["type"],
-                            chunk["name"],
-                            chunk["content"],
-                            chunk["start_line"],
-                            chunk["end_line"]
-                        )
-                    )
-                    chunk["db_id"] = str(cur.fetchone()[0])
-
+                execute_values(
+                    cur,
+                    """INSERT INTO chunks
+                       (file_id, type, name, content, start_line, end_line)
+                       VALUES %s""",
+                    [
+                        (file_id, ch["type"], ch["name"], ch["content"],
+                         ch["start_line"], ch["end_line"])
+                        for ch in chunks
+                    ]
+                )
                 cur.execute(
                     "UPDATE files SET index_status = 'chunked' WHERE id = %s",
                     (file_id,)
                 )
                 db.commit()
+                chunks_created += len(chunks)
 
-                all_chunks.extend(
-                    [(c["db_id"], c["content"]) for c in chunks]
-                )
-                file_chunk_cache[file_id] = {
-                    "hash": content_hash,
-                    "chunks": chunks
-                }
-
-        # Embedding phase
         self.update_state(state="EMBEDDING")
         cur.execute(
             "UPDATE repos SET status = %s WHERE id = %s",
             ("embedding", repo_id)
         )
         db.commit()
-        logger.info("embedding_chunks", count=len(all_chunks))
-
-        BATCH_SIZE = 32
-        db_id_to_vector = {}
-
-        for i in range(0, len(all_chunks), BATCH_SIZE):
-            batch = all_chunks[i:i + BATCH_SIZE]
-            chunk_ids = [b[0] for b in batch]
-            texts = [b[1] for b in batch]
-            vectors = embed_texts(texts)
-
-            embedding_rows = [
-                (chunk_id, vector, "BAAI/bge-small-en-v1.5")
-                for chunk_id, vector in zip(chunk_ids, vectors)
-            ]
-            execute_values(
-                cur,
-                """INSERT INTO embeddings (chunk_id, embedding, model_name)
-                   VALUES %s ON CONFLICT DO NOTHING""",
-                embedding_rows
-            )
-            db.commit()
-
-            for chunk_id, vector in zip(chunk_ids, vectors):
-                db_id_to_vector[chunk_id] = vector
-
-        # ── Write real cache payloads (chunks + vectors, not a boolean) ──
-        for file_id, data in file_chunk_cache.items():
-            payload = []
-            for c in data["chunks"]:
-                vec = db_id_to_vector.get(c["db_id"])
-                if vec is None:
-                    # Shouldn't happen, but don't cache an incomplete payload
-                    continue
-                payload.append({
-                    "type": c["type"],
-                    "name": c["name"],
-                    "content": c["content"],
-                    "start_line": c["start_line"],
-                    "end_line": c["end_line"],
-                    "vector": vec
-                })
-            if payload:
-                redis.setex(
-                    f"embed:cache:{data['hash']}",
-                    CACHE_TTL_SECONDS,
-                    json.dumps(payload)
-                )
-
-        # Mark completed
-        cur.execute(
-            "UPDATE files SET index_status = 'embedded' WHERE repo_id = %s",
-            (repo_id,)
-        )
-        cur.execute(
-            """UPDATE repos SET status = %s, last_indexed_commit = %s
-               WHERE id = %s""",
-            ("completed", commit_sha, repo_id)
-        )
-        db.commit()
 
         logger.info(
-            "ingestion_complete",
+            "parsing_complete",
             repo_id=repo_id,
             walked_total=walked_total,
             skipped_no_language=skipped_no_language,
             skipped_filename_or_suffix=skipped_filename_or_suffix,
             skipped_empty_or_unreadable=skipped_empty_or_unreadable,
             skipped_too_large=skipped_too_large,
-            chunks=len(all_chunks),
+            chunks_to_embed=chunks_created,
         )
+
+        # Hand off: embedding runs as a chain of small tasks
+        embed_repo_batch.delay(repo_id, commit_sha)
+
         return {
-            "status": "completed",
-            "chunks": len(all_chunks),
+            "status": "embedding",
             "repo_id": repo_id,
             "delta": is_delta,
+            "chunks_to_embed": chunks_created,
             "diagnostics": {
                 "files_walked": walked_total,
                 "skipped_no_language": skipped_no_language,
@@ -568,5 +555,88 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
     finally:
         if tmp_dir and os.path.exists(tmp_dir):
             shutil.rmtree(tmp_dir, ignore_errors=True)
+        if db:
+            db.close()
+
+
+# ── Task 2: embed one batch, then queue the next ───────────
+@celery_app.task(bind=True, name="embed_repo_batch")
+def embed_repo_batch(self, repo_id: str, commit_sha: str):
+    """Embeds up to EMBED_TASK_BATCH chunks that have no embedding yet.
+    Re-queues itself until none are left, then marks the repo completed.
+    Safe to re-run: it only ever picks chunks without an embedding."""
+    db = None
+    try:
+        db = get_db()
+        cur = db.cursor()
+
+        # Stop if the repo was deleted, or marked failed / re-queued meanwhile
+        cur.execute("SELECT status FROM repos WHERE id = %s", (repo_id,))
+        row = cur.fetchone()
+        if row is None or row[0] != "embedding":
+            logger.info("embedding_chain_stopped", repo_id=repo_id,
+                        status=row[0] if row else None)
+            return {"status": "stopped", "repo_id": repo_id}
+
+        cur.execute(
+            """SELECT c.id, c.content, c.file_id
+               FROM chunks c
+               JOIN files f ON f.id = c.file_id
+               LEFT JOIN embeddings e ON e.chunk_id = c.id
+               WHERE f.repo_id = %s AND e.chunk_id IS NULL
+               ORDER BY c.file_id, c.start_line
+               LIMIT %s""",
+            (repo_id, EMBED_TASK_BATCH)
+        )
+        rows = cur.fetchall()
+
+        if rows:
+            vectors = embed_texts([r[1] for r in rows])
+            execute_values(
+                cur,
+                """INSERT INTO embeddings (chunk_id, embedding, model_name)
+                   VALUES %s ON CONFLICT DO NOTHING""",
+                [
+                    (str(r[0]), vec, EMBED_MODEL_NAME)
+                    for r, vec in zip(rows, vectors)
+                ]
+            )
+            # Heartbeat: keeps updated_at fresh so the stale check
+            # never fails a repo that is still making progress.
+            cur.execute(
+                "UPDATE repos SET updated_at = now() WHERE id = %s",
+                (repo_id,)
+            )
+            db.commit()
+
+            write_cache_for_finished_files(cur, db, {str(r[2]) for r in rows})
+
+            logger.info("embedded_batch", repo_id=repo_id, count=len(rows))
+            embed_repo_batch.delay(repo_id, commit_sha)
+            return {"status": "embedding", "repo_id": repo_id, "embedded": len(rows)}
+
+        # Nothing left to embed — done
+        cur.execute(
+            "UPDATE files SET index_status = 'embedded' WHERE repo_id = %s",
+            (repo_id,)
+        )
+        cur.execute(
+            """UPDATE repos SET status = %s, last_indexed_commit = %s
+               WHERE id = %s""",
+            ("completed", commit_sha, repo_id)
+        )
+        db.commit()
+        logger.info("ingestion_complete", repo_id=repo_id)
+        return {"status": "completed", "repo_id": repo_id}
+
+    except SoftTimeLimitExceeded:
+        logger.error("embedding_timed_out", repo_id=repo_id)
+        mark_repo_failed(repo_id)
+        raise
+    except Exception as e:
+        logger.error("embedding_failed", error=str(e), repo_id=repo_id)
+        mark_repo_failed(repo_id)
+        raise
+    finally:
         if db:
             db.close()
