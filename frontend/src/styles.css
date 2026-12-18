@@ -1,8 +1,100 @@
-/* You can add global styles to this file, and also import other style files */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0b0f19;
+  --bg-elevated: #10141f;
+  --bg-card: #151b2b;
+  --bg-raised: #1a2032;
+  --code-bg: #0d1117;
+
+  /* Borders */
+  --border-subtle: #1b2131;
+  --border: #1e293b;
+  --border-strong: #334155;
+  --border-soft: rgba(124, 108, 246, 0.15);
+
+  /* Text */
+  --text-strong: #f8fafc;
+  --text: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-faint: #475569;
+
+  /* Brand */
+  --accent: #7c6cf6;
+  --accent-soft: rgba(124, 108, 246, 0.14);
+  --accent-glow: rgba(124, 108, 246, 0.4);
+  --accent-border: rgba(124, 108, 246, 0.35);
+  --accent-text: #818cf8;
+  --violet-text: #c4b5fd;
+
+  /* Status */
+  --cyan: #22d3ee;
+  --sky: #38bdf8;
+  --green: #a3e635;
+  --success: #34d399;
+  --warning: #f59e0b;
+  --danger: #f87171;
+  --danger-text: #fca5a5;
+
+  /* Code highlighting */
+  --tok-keyword: #c792ea;
+  --tok-type: #82aaff;
+
+  /* Shadows (mixed with transparency where used) */
+  --shadow: #000000;
+
+  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f8fafc;
+  --bg-elevated: #ffffff;
+  --bg-card: #ffffff;
+  --bg-raised: #f1f5f9;
+  --code-bg: #f6f8fa;
+
+  --border-subtle: #eef2f7;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-soft: rgba(99, 102, 241, 0.2);
+
+  --text-strong: #0f172a;
+  --text: #1e293b;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+
+  --accent: #6d5ce8;
+  --accent-soft: rgba(109, 92, 232, 0.1);
+  --accent-glow: rgba(109, 92, 232, 0.25);
+  --accent-border: rgba(109, 92, 232, 0.35);
+  --accent-text: #4f46e5;
+  --violet-text: #6d28d9;
+
+  --cyan: #0891b2;
+  --sky: #0284c7;
+  --green: #4d7c0f;
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --danger-text: #b91c1c;
+
+  --tok-keyword: #7c3aed;
+  --tok-type: #2563eb;
+
+  --shadow: rgba(15, 23, 42, 0.25);
+}
+
 html, body {
   margin: 0;
   padding: 0;
-  background: #0B1120;
+  background: var(--bg);
+  color: var(--text);
   min-height: 100vh;
 }
 
@@ -19,7 +111,7 @@ html, body {
 .dashboard-layout {
   display: flex;
   height: 100vh;
-  background: #0b0f19;
+  background: var(--bg);
 }
 
 .main-area {
@@ -39,7 +131,7 @@ html, body {
 .content-area::-webkit-scrollbar { width: 8px; }
 .content-area::-webkit-scrollbar-track { background: transparent; }
 .content-area::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--border);
   border-radius: 4px;
 }
 
@@ -58,13 +150,13 @@ html, body {
   font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #f8fafc;
+  color: var(--text-strong);
 }
 
 .header-text p {
   margin: 0;
   font-size: 15px;
-  color: #64748b;
+  color: var(--text-muted);
   line-height: 1.5;
 }
 
@@ -76,21 +168,21 @@ html, body {
   background: transparent;
   border: none;
   outline: none;
-  color: #f8fafc;
+  color: var(--text-strong);
   font-size: 14px;
   font-family: inherit;
 }
 
-.search-box input::placeholder { color: #475569; }
+.search-box input::placeholder { color: var(--text-faint); }
 
 .state-msg {
   padding: 64px 24px;
   text-align: center;
-  color: #475569;
+  color: var(--text-faint);
   font-size: 15px;
 }
 
-.state-msg.error { color: #f87171; }
+.state-msg.error { color: var(--danger); }
 
 /* ===== Code viewer (chat, code-explorer) ===== */
 .code-tabs {
@@ -108,17 +200,17 @@ html, body {
   width: 40px;
   text-align: right;
   padding-right: 16px;
-  color: #3d4459;
+  color: var(--text-faint);
   user-select: none;
 }
 
 .line-content {
   white-space: pre;
-  color: #d1d5e0;
+  color: var(--text);
 }
 
 /* Syntax tokens (global, so no ::ng-deep needed) */
-.line-content .tok-keyword { color: #c792ea; }
-.line-content .tok-type    { color: #82aaff; }
-.line-content .tok-string  { color: #a3e635; }
-.line-content .tok-comment { color: #6b7280; font-style: italic; }
+.line-content .tok-keyword { color: var(--tok-keyword); }
+.line-content .tok-type    { color: var(--tok-type); }
+.line-content .tok-string  { color: var(--green); }
+.line-content .tok-comment { color: var(--text-muted); font-style: italic; }
