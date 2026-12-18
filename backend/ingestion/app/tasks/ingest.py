@@ -4,6 +4,7 @@ import hashlib
 import tempfile
 import json
 import importlib
+import base64
 
 import git
 import psycopg2
@@ -11,6 +12,7 @@ from psycopg2.extras import execute_values
 from tree_sitter import Language, Parser
 import tree_sitter_javascript as tsjavascript
 import tree_sitter_typescript as tstypescript
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.celery_app import celery_app
 from app.config import DATABASE_URL, REDIS_URL, REDIS_SSL_KWARGS
