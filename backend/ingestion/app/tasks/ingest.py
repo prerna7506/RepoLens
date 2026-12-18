@@ -27,6 +27,7 @@ EMBED_TASK_BATCH = int(os.getenv("EMBED_TASK_BATCH", "128"))
 # Texts fed to the model at once. Lower = less memory.
 EMBED_MODEL_BATCH = int(os.getenv("EMBED_MODEL_BATCH", "16"))
 
+TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY")
 
 def get_model():
     global _model
@@ -332,9 +333,8 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
         db.commit()
 
         tmp_dir = tempfile.mkdtemp()
-        repo = git.Repo.clone_from(
-            github_url, tmp_dir, depth=1, single_branch=True
-        )
+        token = get_github_token(cur, repo_id)
+        repo = clone_repo(github_url, tmp_dir, token)
         commit_sha = repo.head.commit.hexsha
 
         # Full re-index: clear old chunks first, otherwise every re-index
@@ -640,3 +640,45 @@ def embed_repo_batch(self, repo_id: str, commit_sha: str):
     finally:
         if db:
             db.close()
+
+def decrypt_token(stored):
+    if not stored or not TOKEN_ENCRYPTION_KEY:
+        return None
+    iv, ct, tag = (base64.b64decode(p) for p in stored.split(":"))
+    return AESGCM(bytes.fromhex(TOKEN_ENCRYPTION_KEY)).decrypt(iv, ct + tag, None).decode()
+
+
+def get_github_token(cur, repo_id):
+    cur.execute(
+        """SELECT u.github_token_enc FROM repos r
+           JOIN users u ON u.id = r.user_id
+           WHERE r.id = %s""",
+        (repo_id,)
+    )
+    row = cur.fetchone()
+    try:
+        return decrypt_token(row[0]) if row else None
+    except Exception as e:
+        logger.warning("github_token_decrypt_failed", error=type(e).__name__)
+        return None
+
+
+def clone_repo(github_url, dest, token):
+    """Clone with the user's token (needed for private repos). Falls back to an
+    anonymous clone so public repos still work if the token was revoked.
+    The error never includes the token, so it can't leak into logs."""
+    no_prompt = {"GIT_TERMINAL_PROMPT": "0"}
+    if token and github_url.startswith("https://github.com/"):
+        authed = "https://x-access-token:" + token + "@" + github_url[len("https://"):]
+        try:
+            return git.Repo.clone_from(authed, dest, depth=1, single_branch=True, env=no_prompt)
+        except git.GitCommandError:
+            shutil.rmtree(dest, ignore_errors=True)
+            os.makedirs(dest, exist_ok=True)
+    try:
+        return git.Repo.clone_from(github_url, dest, depth=1, single_branch=True, env=no_prompt)
+    except git.GitCommandError as e:
+        raise RuntimeError(
+            "git clone failed (repo is private and no valid GitHub token, "
+            f"or it does not exist): exit code {e.status}"
+        ) from None

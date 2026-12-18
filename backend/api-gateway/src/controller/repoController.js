@@ -1,7 +1,7 @@
 const axios = require('axios');
 const pool = require('../db/db_connection');
 const { logger } = require('../utils/logger');
-
+const { decryptToken } = require('../utils/tokenCrypto');
 const WORKER_URL = process.env.WORKER_URL || 'http://localhost:8000';
 const STALE_MINUTES = parseInt(process.env.INGEST_STALE_MINUTES || '45', 10);
 const IN_PROGRESS_STATUSES = ['pending', 'queued', 'cloning', 'parsing', 'embedding'];
@@ -44,7 +44,7 @@ async function createRepo(req, res, next) {
       ? github_url
       : `${github_url}.git`;
 
-    
+
     const existing = await pool.query(
       `SELECT id, status FROM repos 
        WHERE user_id = $1 
@@ -56,7 +56,7 @@ async function createRepo(req, res, next) {
     if (existing.rows[0]) {
       const { status, id } = existing.rows[0];
 
-      
+
       if (status === 'failed') {
         const workerResponse = await axios.post(`${WORKER_URL}/ingest`, {
           repo_id: id,
@@ -78,14 +78,14 @@ async function createRepo(req, res, next) {
         });
       }
 
-      
+
       if (status === 'completed') {
         return res.status(400).json({
           error: 'Repo already indexed. Use the Re-index button instead.'
         });
       }
 
-      
+
       return res.status(400).json({
         error: `Repo is currently being processed (${status})`
       });
@@ -210,14 +210,16 @@ async function getFileContent(req, res, next) {
     }
 
     const result = await pool.query(
-      `SELECT github_url, last_indexed_commit FROM repos WHERE id = $1 AND user_id = $2`,
+      `SELECT r.github_url, r.last_indexed_commit, u.github_token_enc
+       FROM repos r JOIN users u ON u.id = r.user_id
+       WHERE r.id = $1 AND r.user_id = $2`,
       [id, req.user.id]
     );
     if (!result.rows[0]) {
       return res.status(404).json({ error: 'Repo not found' });
     }
 
-    const { github_url, last_indexed_commit } = result.rows[0];
+    const { github_url, last_indexed_commit, github_token_enc } = result.rows[0];
     const match = github_url.match(/github\.com\/([\w.-]+)\/([\w.-]+?)(\.git)?$/);
     if (!match) {
       return res.status(400).json({ error: 'Could not parse GitHub URL' });
@@ -226,11 +228,24 @@ async function getFileContent(req, res, next) {
     const ref = last_indexed_commit || 'HEAD';
 
     const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
-    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repoName}/${ref}/${encodedPath}`;
+    const token = decryptToken(github_token_enc);
 
-    const response = await axios.get(rawUrl, {
-      transformResponse: (data) => data
-    });
+    const response = token
+      ? await axios.get(
+        `https://api.github.com/repos/${owner}/${repoName}/contents/${encodedPath}`,
+        {
+          params: { ref },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github.raw'
+          },
+          transformResponse: (data) => data
+        }
+      )
+      : await axios.get(
+        `https://raw.githubusercontent.com/${owner}/${repoName}/${ref}/${encodedPath}`,
+        { transformResponse: (data) => data }
+      );
 
     res.json({ content: response.data });
   } catch (err) {
@@ -272,11 +287,11 @@ async function reindexRepo(req, res, next) {
       { repo_id: id, clone_url }
     );
 
-    const taskId = workerResponse.data.task_id; 
+    const taskId = workerResponse.data.task_id;
 
     await pool.query(
       'UPDATE repos SET status = $1, task_id = $2 WHERE id = $3',
-      ['queued', taskId, id] 
+      ['queued', taskId, id]
     );
 
     res.json({ task_id: taskId });

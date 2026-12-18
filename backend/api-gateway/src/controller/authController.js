@@ -6,6 +6,8 @@ const {
   verifyRefreshToken
 } = require('../utils/jwt');
 
+const { encryptToken } = require('../utils/tokenCrypto');
+
 const COOKIE_OPTS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -62,12 +64,12 @@ async function githubCallback(req, res, next) {
     }
 
     const result = await pool.query(
-      `INSERT INTO users (github_id, username, avatar_url, name, email)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO users (github_id, username, avatar_url, name, email, github_token_enc)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (github_id)
-       DO UPDATE SET avatar_url = $3
+       DO UPDATE SET avatar_url = $3, github_token_enc = $6
        RETURNING id, username, avatar_url, name, email`,
-      [String(githubId), username, avatar_url, name, resolvedEmail]
+      [String(githubId), username, avatar_url, name, resolvedEmail, encryptToken(githubAccessToken)]
     );
     const user = result.rows[0];
 
