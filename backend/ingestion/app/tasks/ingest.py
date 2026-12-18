@@ -5,6 +5,7 @@ import tempfile
 import json
 import importlib
 import base64
+import time
 
 import git
 import psycopg2
@@ -42,6 +43,33 @@ def get_model():
 def embed_texts(texts):
     model = get_model()
     return [vector.tolist() for vector in model.embed(list(texts), batch_size=EMBED_MODEL_BATCH)]
+
+# The model lives in the web process (uvicorn). The Celery worker asks it for
+# embeddings over localhost instead of loading a second copy of the model.
+EMBED_SERVICE_URL = os.getenv(
+    "EMBED_SERVICE_URL", f"http://127.0.0.1:{os.getenv('PORT', '8000')}"
+)
+
+
+def embed_texts_via_web(texts):
+    import requests
+    last_err = None
+    for attempt in range(5):
+        try:
+            resp = requests.post(
+                f"{EMBED_SERVICE_URL}/embed_batch",
+                json={"texts": list(texts)},
+                timeout=600,
+            )
+            resp.raise_for_status()
+            return resp.json()["embeddings"]
+        except requests.RequestException as e:
+            # e.g. uvicorn still starting up after a restart
+            last_err = e
+            logger.warning("embed_service_retry", attempt=attempt + 1, error=str(e))
+            time.sleep(5 * (attempt + 1))
+    raise RuntimeError(f"embedding service unavailable: {last_err}")
+
 
 # ── Tree-sitter languages ──────────────────────────────────
 JS_LANGUAGE = Language(tsjavascript.language(), "javascript")
@@ -593,7 +621,7 @@ def embed_repo_batch(self, repo_id: str, commit_sha: str):
         rows = cur.fetchall()
 
         if rows:
-            vectors = embed_texts([r[1] for r in rows])
+            vectors = embed_texts_via_web([r[1] for r in rows])
             execute_values(
                 cur,
                 """INSERT INTO embeddings (chunk_id, embedding, model_name)
