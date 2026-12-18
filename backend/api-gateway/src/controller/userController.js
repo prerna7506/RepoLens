@@ -3,9 +3,14 @@ const pool = require('../db/db_connection.js');
 async function updateProfile(req, res) {
   const { name, username, email } = req.body;
   const userId = req.user.id;
-
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  
   if (!name || !username || !email) {
     return res.status(400).json({ message: 'name, username, and email are required' });
+  }
+
+  if (!EMAIL_RE.test(email.trim())) {
+    return res.status(400).json({ message: 'Invalid email format' });
   }
 
   try {
@@ -18,7 +23,7 @@ async function updateProfile(req, res) {
     }
     res.json({ user: result.rows[0] });
   } catch (err) {
-    if (err.code === '23505') { 
+    if (err.code === '23505') {
       return res.status(409).json({ message: 'Username or email already in use' });
     }
     res.status(500).json({ message: 'Could not update profile' });

@@ -222,7 +222,16 @@
 
                         <div class="field-group full">
                           <label>Email Address</label>
-                          <input type="email" [(ngModel)]="profile.email" class="text-input" />
+                          <input
+                            type="email"
+                            [(ngModel)]="profile.email"
+                            (ngModelChange)="emailError = ''"
+                            class="text-input"
+                            [class.invalid]="emailError"
+                          />
+                          @if (emailError) {
+                            <span class="field-error">{{ emailError }}</span>
+                          }
                         </div>
 
                         <div class="connected-accounts">

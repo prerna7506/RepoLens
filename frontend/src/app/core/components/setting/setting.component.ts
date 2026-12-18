@@ -1,11 +1,10 @@
-import { Component, OnInit, inject, effect } from '@angular/core';
+import { Component, OnInit, inject, effect, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { SearchComponent } from '../search/search.component';
 import { AuthService } from '../../services/auth.service';
 import { tap } from 'rxjs/internal/operators/tap';
-
 
 type SettingsTab = 'profile' | 'api-keys' | 'preferences' | 'usage';
 
@@ -14,10 +13,14 @@ type SettingsTab = 'profile' | 'api-keys' | 'preferences' | 'usage';
   standalone: true,
   imports: [CommonModule, FormsModule, SidebarComponent, SearchComponent],
   templateUrl: './setting.component.html',
-  styleUrl: './setting.component.css'
+  styleUrl: './setting.component.css',
 })
 export class SettingsComponent implements OnInit {
   private auth = inject(AuthService);
+  private cdr = inject(ChangeDetectorRef);
+
+  emailError = '';
+  private readonly emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   activeTab: SettingsTab = 'profile';
   saving = false;
@@ -30,7 +33,7 @@ export class SettingsComponent implements OnInit {
     email: '',
     avatar: '',
     githubConnected: false,
-    githubHandle: ''
+    githubHandle: '',
   };
 
   openaiKey = 'sk-••••••••••••••••••••••••••••••';
@@ -41,34 +44,34 @@ export class SettingsComponent implements OnInit {
     { id: 'profile' as SettingsTab, label: 'Profile', icon: 'user' },
     { id: 'api-keys' as SettingsTab, label: 'API Keys', icon: 'key' },
     { id: 'preferences' as SettingsTab, label: 'Preferences', icon: 'sliders' },
-    { id: 'usage' as SettingsTab, label: 'Usage & Limits', icon: 'bar-chart' }
+    { id: 'usage' as SettingsTab, label: 'Usage & Limits', icon: 'bar-chart' },
   ];
 
   constructor() {
-  effect(() => {
-    const user = this.auth.currentUser();
-    if (user) {
-      this.profile.fullName = user.name ?? '';
-      this.profile.username = user.username ?? user.github_login ?? '';
-      this.profile.email = user.email ?? '';
-      this.profile.avatar = user.avatar_url ?? '';
-      this.profile.githubConnected = !!user.github_id || !!user.github_login;
-      this.profile.githubHandle = user.github_login || this.profile.username;
-    } else {
-      this.profile.fullName = '';
-      this.profile.username = '';
-      this.profile.email = '';
-      this.profile.avatar = '';
-      this.profile.githubConnected = false;
-      this.profile.githubHandle = '';
-    }
-  });
-}
+    effect(() => {
+      const user = this.auth.currentUser();
+      if (user) {
+        this.profile.fullName = user.name ?? '';
+        this.profile.username = user.username ?? user.github_login ?? '';
+        this.profile.email = user.email ?? '';
+        this.profile.avatar = user.avatar_url ?? '';
+        this.profile.githubConnected = !!user.github_id || !!user.github_login;
+        this.profile.githubHandle = user.github_login || this.profile.username;
+      } else {
+        this.profile.fullName = '';
+        this.profile.username = '';
+        this.profile.email = '';
+        this.profile.avatar = '';
+        this.profile.githubConnected = false;
+        this.profile.githubHandle = '';
+      }
+    });
+  }
 
   ngOnInit() {
     if (!this.auth.currentUser() && this.auth.isAuthenticated()) {
       this.auth.fetchProfile().subscribe({
-        error: () => console.warn('Failed to load user profile')
+        error: () => console.warn('Failed to load user profile'),
       });
     }
   }
@@ -78,25 +81,41 @@ export class SettingsComponent implements OnInit {
   }
 
   onSave() {
+    const email = this.profile.email.trim();
+
+    // 1. Validate email before calling the API
+    if (!this.emailPattern.test(email)) {
+      this.emailError = 'Please enter a valid email address (e.g. name@example.com).';
+      return;
+    }
+    this.emailError = '';
+
     this.saving = true;
     this.saveStatus = 'idle';
 
-    this.auth.updateProfile({
-      name: this.profile.fullName,
-      username: this.profile.username,
-      email: this.profile.email
-    }).subscribe({
-      next: () => {
-        this.saving = false;
-        this.saveStatus = 'success';
-        setTimeout(() => this.saveStatus = 'idle', 3000); 
-      },
-      error: (err) => {
-        this.saving = false;
-        this.saveStatus = 'error';
-        this.saveError = err?.error?.message || 'Failed to save changes.';
-      }
-    });
+    this.auth
+      .updateProfile({
+        name: this.profile.fullName,
+        username: this.profile.username,
+        email,
+      })
+      .subscribe({
+        next: () => {
+          this.saving = false;
+          this.saveStatus = 'success';
+          this.cdr.markForCheck(); // redraw: button back to "Save Changes"
+          setTimeout(() => {
+            this.saveStatus = 'idle';
+            this.cdr.markForCheck();
+          }, 3000);
+        },
+        error: (err) => {
+          this.saving = false;
+          this.saveStatus = 'error';
+          this.saveError = err?.error?.message || 'Failed to save changes.';
+          this.cdr.markForCheck();
+        },
+      });
   }
 
   onCancel() {
@@ -140,7 +159,9 @@ export class SettingsComponent implements OnInit {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = () => { this.profile.avatar = reader.result as string; };
+      reader.onload = () => {
+        this.profile.avatar = reader.result as string;
+      };
       reader.readAsDataURL(file);
     }
   }

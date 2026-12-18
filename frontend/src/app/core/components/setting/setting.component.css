@@ -616,3 +616,13 @@
 }
 .save-toast.success { color: #16a34a; background: rgba(22,163,74,0.1); }
 .save-toast.error { color: #dc2626; background: rgba(220,38,38,0.1); }
+.text-input.invalid {
+  border-color: #f87171;
+}
+
+.field-error {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #f87171;
+}
