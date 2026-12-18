@@ -325,7 +325,6 @@
                 </button>
                 <button
                   class="action-btn"
-                  [disabled]="getStatusMeta(repo.status).cls !== 'indexed'"
                   (click)="reindex(repo.id)"
                 >
                   <svg
@@ -347,7 +346,6 @@
                 </button>
                 <button
                   class="action-btn danger"
-                  [disabled]="getStatusMeta(repo.status).cls !== 'indexed'"
                   (click)="deleteRepo(repo.id, $event)"
                 >
                   <svg

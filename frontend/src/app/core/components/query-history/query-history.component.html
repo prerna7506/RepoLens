@@ -7,7 +7,7 @@
     @for (item of history; track item.id) {
       <div class="history-item" (click)="select(item)">
         <div class="history-question">{{ item.question }}</div>
-        <div class="history-time">{{ timeAgo(item.created_at) }}</div>
+        <div class="history-time">{{ item.created_at | date: 'd MMM, HH:mm' }}</div>
       </div>
     }
   </div>
