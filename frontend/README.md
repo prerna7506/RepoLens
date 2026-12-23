@@ -1,59 +1,240 @@
-# Frontend
+# RepoLens
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.3.
+**Ask questions about any GitHub repository in plain English, and get answers that link to the exact lines of code.**
 
-## Development server
+RepoLens clones a repository, splits it into functions and classes, and indexes it for search. When you ask a question, it finds the most relevant code, sends only that code to an AI model, and checks that every citation points to code the model was really shown.
 
-To start a local development server, run:
+## Features
 
-```bash
-ng serve
+**Understand a codebase**
+- **Chat with a repository**: answers come with clickable file and line references
+- **Automatic overview**: an AI agent explores each new repository and writes a cited summary, tech stack, architecture, main flows and a guided tour of the files to read first
+- **Code explorer**: browse the file tree with syntax highlighting, including Jupyter notebooks
+- **Public and private repositories**, using your GitHub sign-in
+
+**Trust the answers**
+- **Citation check**: references to code the AI was never shown are marked "not verified"
+- **Verify answer**: a second AI model checks each claim against the code and labels it supported, partly supported or unsupported
+
+**Stay up to date, and in control**
+- **Update notifications**: see new commits and changed files, then re-index when you choose
+- **Usage page**: today's AI tokens, the last 7 days and your limits
+- **Search history**, light and dark themes, and notification settings
+
+## How it works
+
+```mermaid
+flowchart LR
+    FE["Angular frontend"]
+    GW["API gateway<br/>Node.js + Express"]
+    WK["Worker<br/>FastAPI + Celery"]
+    PG[("PostgreSQL<br/>+ pgvector")]
+    RD[("Redis")]
+    GH["GitHub"]
+    AI["Groq"]
+
+    FE -->|REST + Socket.io| GW
+    GW -->|index, embed, overview| WK
+    GW --> PG
+    GW -->|rate limits| RD
+    GW -->|answers and checks| AI
+    GW -->|sign-in, new commits| GH
+    WK -->|clone| GH
+    WK --> PG
+    WK -->|queue, embedding cache| RD
+    WK -->|overviews| AI
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+1. **Index.** The worker clones the repository and splits it into chunks. Tree-sitter finds functions, classes and methods in JavaScript, TypeScript, Python, Java, Go, Ruby, PHP, C, C++, Rust and Bash. Markdown is split by section and notebooks by cell. Other supported files, such as HTML, CSS, JSON, YAML, SQL and Vue, are split into blocks of lines.
+2. **Embed.** Each chunk is embedded on the worker with `BAAI/bge-small-en-v1.5`. Results are cached in Redis, so unchanged files are not embedded again.
+3. **Search.** A question runs two searches: by meaning (pgvector) and by keyword (Postgres full-text search). Reciprocal Rank Fusion merges the results.
+4. **Answer.** The best chunks, up to about 3,000 tokens, go to `openai/gpt-oss-120b` on Groq, which replies with an answer and citations as JSON.
+5. **Check.** Every citation is compared with the code that was sent. **Verify answer** then checks the claims themselves, when you ask for it.
 
-## Code scaffolding
+Lockfiles, minified files, common JavaScript and TypeScript test files, and files over about 2 MB are skipped.
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Tech stack
 
-```bash
-ng generate component component-name
-```
+| Part | Technology |
+|---|---|
+| Frontend | Angular 21, TypeScript, Socket.io client |
+| API gateway | Node.js, Express 5, Socket.io, JWT |
+| Worker | Python 3.11, FastAPI, Celery, Tree-sitter, fastembed |
+| Database | PostgreSQL with pgvector and full-text search |
+| Queue, cache and rate limits | Redis |
+| AI models (Groq) | `openai/gpt-oss-120b` and `openai/gpt-oss-20b` |
+| Hosting | Vercel (frontend), Render (backend) |
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Getting started
 
-```bash
-ng generate --help
-```
+### You need
 
-## Building
+- Node.js 22 and Python 3.11
+- A hosted PostgreSQL database with pgvector, such as Supabase. The API gateway always connects over TLS, so a plain local Postgres won't work without changing `db_connection.js`.
+- Redis, local or hosted (such as Upstash)
+- A [GitHub OAuth app](https://github.com/settings/developers) with the callback URL `http://localhost:3000/auth/github/callback`
+- A [Groq API key](https://console.groq.com)
 
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
+### 1. Get the code
 
 ```bash
-ng e2e
+git clone https://github.com/prerna7506/RepoLens.git
+cd RepoLens
+cp .env.example .env
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+### 2. Fill in `.env`
 
-## Additional Resources
+Both backend services read this one file from the repository root.
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+| Variable | What it is |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_URL` | `redis://...`, or `rediss://...` for TLS |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Two different random strings: run `openssl rand -hex 32` twice |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts saved GitHub tokens. Must be 64 hex characters: `openssl rand -hex 32` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your GitHub OAuth app |
+| `GITHUB_CALLBACK_URL` | `http://localhost:3000/auth/github/callback` |
+| `GROQ_API_KEY` | From Groq |
+| `FRONTEND_URL` | `http://localhost:4200` |
+| `WORKER_URL` | `http://localhost:8000` |
+
+Optional:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DAILY_TOKEN_LIMIT` | `50000` | AI tokens each user can spend per day on questions and answer checks |
+| `UPDATE_CHECK_MINUTES` | `15` | How often each repository is checked for new commits |
+| `VERIFY_MODEL` | `openai/gpt-oss-20b` | Model behind **Verify answer** |
+| `GITHUB_WEBHOOK_SECRET` | none | Needed only for webhooks. Without it, all webhooks are refused |
+
+Don't set `PORT` in this file: the gateway and the worker would both use it.
+
+### 3. Create the tables
+
+Enable pgvector, then run every file in `db/migrations/` in number order:
+
+```bash
+export DATABASE_URL="your connection string"
+psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS vector'
+for f in db/migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+```
+
+### 4. Start the services
+
+Use a separate terminal for each one, starting from the repository root.
+
+**API gateway**, on port 3000:
+
+```bash
+cd backend/api-gateway
+npm install
+npm run dev
+```
+
+**Worker API**, on port 8000:
+
+```bash
+cd backend/ingestion
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --port 8000
+```
+
+**Worker queue**, which does the indexing:
+
+```bash
+cd backend/ingestion
+source .venv/bin/activate
+celery -A app.celery_app worker --loglevel=info --concurrency=1
+```
+
+On Windows, add `--pool=solo` to the last command.
+
+**Frontend**, on port 4200:
+
+```bash
+cd frontend
+npm install
+npm start
+```
+
+Open http://localhost:4200, sign in with GitHub and add a repository. The embedding model is downloaded the first time it's needed, so the first repository takes longer.
+
+## Limits
+
+| Action | Limit per user |
+|---|---|
+| AI tokens for questions and answer checks | 50,000 a day, resets at 00:00 UTC |
+| Questions | 20 an hour |
+| Answer checks | 20 an hour |
+| Adding or re-indexing repositories | 10 an hour |
+| Requested overviews | 5 a day |
+
+Overview tokens are recorded and shown, but don't count towards the daily token limit.
+
+## API
+
+Every `/api` route needs an `Authorization: Bearer <access token>` header.
+
+<details>
+<summary>All endpoints</summary>
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/auth/github` | Start signing in with GitHub |
+| `GET` | `/auth/github/callback` | Finish signing in |
+| `POST` | `/auth/refresh` | Get a new access token |
+| `POST` | `/auth/logout` | Sign out |
+| `GET` | `/api/me` | Your profile |
+| `PUT` | `/api/users/profile` | Update your profile |
+| `GET` | `/api/repos` | Your repositories |
+| `POST` | `/api/repos` | Add and index a repository |
+| `GET` | `/api/repos/:id` | One repository and its status |
+| `DELETE` | `/api/repos/:id` | Delete a repository and its index |
+| `POST` | `/api/repos/:id/reindex` | Index the latest version |
+| `GET` | `/api/repos/:id/files` | File list |
+| `GET` | `/api/repos/:id/files/content?path=` | One file |
+| `GET` | `/api/repos/:id/overview` | The overview and its progress |
+| `POST` | `/api/repos/:id/overview` | Write or rewrite the overview |
+| `GET` | `/api/repos/tasks/:taskId` | Indexing task status |
+| `POST` | `/api/query` | Ask a question (`repo_id`, `question`) |
+| `POST` | `/api/query/:id/verify` | Check a saved answer |
+| `GET` | `/api/query/history` | Questions across all repositories |
+| `GET` | `/api/query/:repo_id/history` | Questions for one repository |
+| `GET` | `/api/query/stats` | Total questions asked |
+| `GET` | `/api/query/usage` | Today's tokens and limit |
+| `GET` | `/api/query/usage/history` | Tokens per day for the last 7 days |
+| `GET` | `/api/notifications` | Repositories with new commits |
+| `GET` | `/api/notifications/:repoId` | What changed (marks it as read) |
+| `POST` | `/api/notifications/:repoId/dismiss` | Dismiss a notification |
+| `POST` | `/webhooks/github` | GitHub push webhook (optional) |
+| `GET` | `/health` | Status of Postgres, Redis and the worker |
+
+</details>
+
+## Project structure
+
+```
+RepoLens/
+├── frontend/              Angular app
+├── backend/
+│   ├── api-gateway/       REST API, sign-in, search, answers, notifications
+│   └── ingestion/         Worker: indexing, embeddings, overview agent
+├── db/migrations/         Database tables, run in number order
+└── vercel.json            Frontend build and API rewrites
+```
+
+## Deployment
+
+- **Frontend:** `.github/workflows/deploy-frontend.yml` builds and deploys to Vercel when `frontend/` changes on `main`. `vercel.json` sends `/api` and `/auth` requests to the hosted API, so change the address there if you host your own.
+- **Backend:** `backend/api-gateway` and `backend/ingestion` each have a `DockerFile`. The worker image downloads the embedding model while it builds, and runs the API and the queue in one container.
+- Run new migrations **before** deploying code that needs them.
+- For faster update notifications, add a webhook to your GitHub repository: `https://<your API>/webhooks/github`, content type `application/json`, push events only, with the same secret as `GITHUB_WEBHOOK_SECRET`.
+
+## Security
+
+- Access tokens last 15 minutes. Refresh tokens last 7 days in an `httpOnly` cookie.
+- GitHub tokens are encrypted with AES-256-GCM before they are saved.
+- Signing in asks GitHub for the `repo` scope, which is needed to read private repositories. GitHub's scope also includes write access, but RepoLens only reads.
+- Code from your repositories is sent to Groq to answer questions and write overviews. Keep that in mind for private code.
