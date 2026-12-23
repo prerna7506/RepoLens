@@ -9,11 +9,11 @@ import {
   HostListener,
   ChangeDetectorRef,
 } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DatePipe, DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { QueryService, Citation } from '../../services/query.service';
+import { QueryService, Citation, TokenUsage, Verification } from '../../services/query.service';
 import { SocketService } from '../../services/socket.service';
 import { RepoService, Repo } from '../../services/repo.service';
 import { OverviewContent } from '../../services/overview.service';
@@ -27,6 +27,10 @@ interface Message {
   role: 'user' | 'assistant' | 'shared';
   content: string;
   citations?: Citation[];
+  id?: string;
+  verification?: Verification | null;
+  verifying?: boolean;
+  verifyError?: string;
   loading?: boolean;
   username?: string;
   timestamp?: string;
@@ -48,7 +52,15 @@ interface FileTab {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [FormsModule, FileTreeComponent, QueryHistoryComponent, FormatMessagePipe, OverviewComponent],
+  imports: [
+    FormsModule,
+    FileTreeComponent,
+    QueryHistoryComponent,
+    FormatMessagePipe,
+    OverviewComponent,
+    DatePipe,
+    DecimalPipe,
+  ],
   templateUrl: './chat.component.html',
   styleUrl: './chat.component.css',
 })
@@ -61,7 +73,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   isLoading = false;
   activeUsers: ActiveUser[] = [];
   selectedFile = '';
-
+  usage: TokenUsage | null = null;
   activeDrawer: 'files' | 'history' | null = null;
 
   openTabs: FileTab[] = [];
@@ -93,6 +105,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.loadRepoMeta();
 
     if (isPlatformBrowser(this.platformId)) {
+      this.loadUsage();
       this.socketService.connect();
       this.socketService.joinRepo(this.repoId);
       this.setupSocketListeners();
@@ -105,7 +118,34 @@ export class ChatComponent implements OnInit, OnDestroy {
       }
     }
   }
+  private loadUsage() {
+    this.queryService.getUsage().subscribe({
+      next: (usage) => {
+        this.usage = usage;
+        this.cdr.detectChanges();
+      },
+      error: () => {},
+    });
+  }
 
+  verify(msg: Message) {
+    if (!msg.id || msg.verifying) return;
+    msg.verifying = true;
+    msg.verifyError = '';
+    this.queryService.verify(msg.id).subscribe({
+      next: (result) => {
+        msg.verification = result;
+        msg.verifying = false;
+        this.loadUsage();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        msg.verifyError = err.error?.error || 'Could not check this answer. Please try again.';
+        msg.verifying = false;
+        this.cdr.detectChanges();
+      },
+    });
+  }
   private loadRepoMeta() {
     this.repoService.getRepo(this.repoId).subscribe({
       next: ({ repo }) => {
@@ -169,15 +209,18 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.messages.push({ role: 'assistant', content: '', loading: true });
     this.cdr.detectChanges();
     this.scrollToBottom();
+
     this.queryService.ask(userMessage, this.repoId).subscribe({
       next: (res) => {
         this.messages[this.messages.length - 1] = {
           role: 'assistant',
+          id: res.id,
           content: res.answer,
           citations: res.citations,
           loading: false,
         };
         this.isLoading = false;
+        this.loadUsage();
         this.scrollToBottom();
         this.cdr.detectChanges();
         this.socketService.emitNewQuery({
@@ -186,10 +229,10 @@ export class ChatComponent implements OnInit, OnDestroy {
           citations: res.citations,
         });
       },
-      error: () => {
+      error: (err) => {
         this.messages[this.messages.length - 1] = {
           role: 'assistant',
-          content: 'Something went wrong. Please try again.',
+          content: err.error?.error || 'Something went wrong. Please try again.',
           loading: false,
         };
         this.isLoading = false;
@@ -222,7 +265,9 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.messages.push({
       role: 'assistant',
       content: item.answer,
+      id: item.id,
       citations: item.sources || [],
+      verification: item.verification,
       loading: false,
     });
 

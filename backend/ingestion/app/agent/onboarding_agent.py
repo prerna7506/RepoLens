@@ -213,7 +213,7 @@ def _counted_chat(repo_id: str, **params) -> dict:
 def _explore_step(state: dict):
     choice = chat(
         state["repo_id"],
-        model=WRITE_MODEL,
+        model=EXPLORE_MODEL,
         messages=_build_messages(state),
         tools=TOOL_DEFINITIONS,
         tool_choice="auto",
@@ -254,7 +254,8 @@ def _explore_step(state: dict):
 
 # ── Phase 2: write from the notes ────────────────────────
 def _write(state: dict, name: str, schema: dict, task: str) -> dict:
-    choice = chat(
+    choice = _counted_chat(
+        state["repo_id"],
         model=WRITE_MODEL,
         messages=[
             {"role": "system", "content": WRITE_PROMPT},

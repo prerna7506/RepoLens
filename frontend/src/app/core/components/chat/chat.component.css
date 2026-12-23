@@ -697,3 +697,36 @@
   background: var(--accent-soft);
   color: var(--violet-text);
 }
+/* ── Answer checks and token usage ── */
+
+.citation-chip.unverified {
+  background: none;
+  border: 1px dashed var(--warning);
+  color: var(--warning);
+}
+
+.verify-btn {
+  margin-top: 12px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.verify-btn:hover:not(:disabled) { color: var(--text-strong); background: var(--bg-raised); }
+.verify-btn:disabled { cursor: default; }
+.verify-error { color: var(--danger-text); font-size: 12px; }
+
+.answer-check { margin-top: 12px; font-size: 12.5px; }
+.answer-check summary { cursor: pointer; color: var(--text-secondary); }
+.claim { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.claim p { margin: 2px 0 0; color: var(--text-secondary); }
+.verdict { flex: 0 0 80px; font-weight: 600; }
+.verdict.supported { color: var(--success); }
+.verdict.partly { color: var(--warning); }
+.verdict.unsupported { color: var(--danger); }
+
+.usage { margin-left: auto; font-variant-numeric: tabular-nums; }
+.usage.used-up { color: var(--danger-text); }
