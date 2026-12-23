@@ -81,15 +81,27 @@ async function handleWebhook(req, res) {
     }
 
     if (changedFiles.length > 0) {
-      const workerResponse = await axios.post(`${WORKER_URL}/ingest`, {
-        repo_id: repoId,
-        clone_url: cloneUrl,
-        changed_files: changedFiles
-      });
-
+      // Set 'queued' first so we never overwrite the worker's own status.
       await pool.query(
         'UPDATE repos SET status = $1 WHERE id = $2',
         ['queued', repoId]
+      );
+
+      let workerResponse;
+      try {
+        workerResponse = await axios.post(`${WORKER_URL}/ingest`, {
+          repo_id: repoId,
+          clone_url: cloneUrl,
+          changed_files: changedFiles
+        });
+      } catch (err) {
+        await pool.query("UPDATE repos SET status = 'failed' WHERE id = $1", [repoId]);
+        throw err;
+      }
+
+      await pool.query(
+        'UPDATE repos SET task_id = $1 WHERE id = $2',
+        [workerResponse.data.task_id, repoId]
       );
 
       logger.info('delta_reindex_triggered', {
