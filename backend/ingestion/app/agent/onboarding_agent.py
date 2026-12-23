@@ -1,7 +1,7 @@
 """Onboarding agent: explores an indexed repo and writes a cited overview.
 
 Run it by hand from backend/ingestion:
-    python -m app.agents.onboarding_agent <repo_id> [--force]
+    python -m app.agent.onboarding_agent <repo_id> [--force]
 
 The work is split into small steps. start_overview() returns a JSON-safe
 state dict and advance() makes one model request, so a queue can run one
@@ -13,8 +13,9 @@ import re
 import sys
 import time
 from collections import Counter
-from app.agents.groq_client import RetryLater, chat, count_tokens, trim_to_tokens
-from app.agents.onboarding_tools import TOOL_DEFINITIONS, OnboardingTools, query
+
+from app.agent.groq_client import RetryLater, chat, count_tokens, trim_to_tokens
+from app.agent.onboarding_tools import TOOL_DEFINITIONS, OnboardingTools, query
 from app.logger import logger
 
 # Exploring makes many small requests, so it uses the smaller model by
@@ -374,7 +375,7 @@ def fail_overview(state: dict, err: Exception):
 def main():
     args = [a for a in sys.argv[1:] if a != "--force"]
     if len(args) != 1:
-        sys.exit("Usage: python -m app.agents.onboarding_agent <repo_id> [--force]")
+        sys.exit("Usage: python -m app.agent.onboarding_agent <repo_id> [--force]")
     state, reason = start_overview(args[0], force="--force" in sys.argv)
     if state is None:
         print(f"Skipped: {reason}")

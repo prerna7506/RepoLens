@@ -3,7 +3,8 @@ from collections import Counter
 import psycopg2
 import requests
 from psycopg2.extras import RealDictCursor
-from app.agents.groq_client import trim_to_tokens
+
+from app.agent.groq_client import trim_to_tokens
 from app.config import DATABASE_URL
 from app.logger import logger
 
