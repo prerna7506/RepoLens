@@ -37,10 +37,6 @@ export class SettingsComponent implements OnInit {
     githubHandle: '',
   };
 
-  openaiKey = 'sk-••••••••••••••••••••••••••••••';
-  openaiKeyVisible = false;
-  webhookSecret = 'whsec_8f92a4b...';
-
   tabs = [
     { id: 'profile' as SettingsTab, label: 'Profile', icon: 'user' },
     { id: 'preferences' as SettingsTab, label: 'Preferences', icon: 'sliders' },
@@ -126,44 +122,6 @@ export class SettingsComponent implements OnInit {
       this.profile.username = user.username || '';
       this.profile.email = user.email || '';
       this.profile.avatar = user.avatar_url || '';
-    }
-  }
-
-  toggleKeyVisibility() {
-    this.openaiKeyVisible = !this.openaiKeyVisible;
-  }
-
-  rotateKey() {
-    if (confirm('Rotate the OpenAI API key?')) {
-      this.openaiKey = 'sk-••••••••••••••••••••••••••••••';
-    }
-  }
-
-  copyWebhook() {
-    navigator.clipboard.writeText(this.webhookSecret);
-    alert('Copied to clipboard');
-  }
-
-  regenerateWebhook() {
-    if (confirm('Regenerate GitHub webhook secret?')) {
-      this.webhookSecret = 'whsec_' + Math.random().toString(36).substring(2, 10) + '...';
-    }
-  }
-
-  disconnectGithub() {
-    if (confirm('Disconnect GitHub account?')) {
-      this.profile.githubConnected = false;
-      this.profile.githubHandle = '';
-    }
-  }
-  onAvatarUpload(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        this.profile.avatar = reader.result as string;
-      };
-      reader.readAsDataURL(file);
     }
   }
 }

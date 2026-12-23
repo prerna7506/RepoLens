@@ -3,7 +3,7 @@ import { NotificationService } from '../../services/notification.service';
 import { ThemePreference, ThemeService } from '../../services/theme.service';
 
 @Component({
-  selector: 'app-preferences-tab.component',
+  selector: 'app-preferences-tab',
   imports: [],
   templateUrl: './preferences-tab.component.html',
   styleUrl: './preferences-tab.component.css',

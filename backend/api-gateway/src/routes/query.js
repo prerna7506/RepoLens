@@ -15,6 +15,6 @@ router.post('/:id/verify', requireAuth, rateLimit('verify', 20, HOUR), tokenBudg
 router.get('/history', requireAuth, getAllHistory);
 router.get('/stats', requireAuth, getQueryStats);
 router.get('/usage', requireAuth, getTokenUsage);
+router.get('/usage/history', requireAuth, getUsageHistory); // must stay above /:repo_id/history
 router.get('/:repo_id/history', requireAuth, getHistory);
-router.get('/usage/history', requireAuth, getUsageHistory);
 module.exports = router;

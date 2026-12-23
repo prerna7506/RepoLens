@@ -4,8 +4,8 @@ import { forkJoin } from 'rxjs';
 import { QueryService, TokenUsage } from '../../services/query.service';
 
 @Component({
-  selector: 'app-usage-tab.component',
-  imports: [],
+  selector: 'app-usage-tab',
+  imports: [DatePipe, DecimalPipe],
   templateUrl: './usage-tab.component.html',
   styleUrl: './usage-tab.component.css',
 })
