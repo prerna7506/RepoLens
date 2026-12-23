@@ -1,0 +1,88 @@
+<button
+  class="bell"
+  type="button"
+  (click)="toggle()"
+  [attr.aria-expanded]="isOpen()"
+  [attr.aria-label]="'Notifications, ' + notifications.unread() + ' unread'"
+>
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </svg>
+  @if (notifications.unread()) {
+    <span class="badge">{{ notifications.unread() }}</span>
+  }
+</button>
+
+@if (isOpen()) {
+  <div class="panel">
+    @if (selected(); as item) {
+      <div class="panel-title">
+        <button class="link" type="button" (click)="back()">← Back</button>
+      </div>
+      <div class="details">
+        <strong>{{ repoName(item.github_url) }}</strong>
+        <p class="muted">{{ summary(item) }}. Chat still answers from the version you indexed.</p>
+
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        @if (details(); as d) {
+          <h4>Commits</h4>
+          @for (c of d.commits; track c.sha) {
+            <div class="commit">
+              <span>{{ c.message }}</span>
+              <span class="muted"
+                ><code>{{ c.sha }}</code> · {{ c.author }} ·
+                {{ c.date | date: 'MMM d, HH:mm' }}</span
+              >
+            </div>
+          }
+          <h4>Changed files</h4>
+          @for (f of d.files; track f.path) {
+            <div class="file">
+              <span class="path" [title]="f.path">{{ f.path }}</span>
+              <span class="added">+{{ f.additions }}</span>
+              <span class="removed">−{{ f.deletions }}</span>
+            </div>
+          }
+          <a class="link" [href]="d.compare_url" target="_blank" rel="noopener"
+            >See everything on GitHub</a
+          >
+        } @else if (!error()) {
+          <p class="muted">Loading changes…</p>
+        }
+      </div>
+      <div class="actions">
+        <button class="primary" type="button" [disabled]="busy()" (click)="update(item.repo_id)">
+          Update now
+        </button>
+        <button class="secondary" type="button" [disabled]="busy()" (click)="dismiss(item.repo_id)">
+          Dismiss
+        </button>
+      </div>
+    } @else {
+      <div class="panel-title">Notifications</div>
+      @for (item of notifications.items(); track item.repo_id) {
+        <button class="item" type="button" [class.unread]="!item.read_at" (click)="select(item)">
+          <strong>{{ repoName(item.github_url) }}</strong>
+          <span class="muted"
+            >{{ summary(item) }} · {{ item.found_at | date: 'MMM d, HH:mm' }}</span
+          >
+        </button>
+      } @empty {
+        <p class="empty muted">All your repositories are up to date.</p>
+      }
+    }
+  </div>
+}
