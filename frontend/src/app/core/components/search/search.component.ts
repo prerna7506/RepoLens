@@ -1,4 +1,5 @@
-import { Component, Input } from '@angular/core';
+import { Component, inject, Input } from '@angular/core';
+import { ThemeService } from '../../services/theme.service';
 import { AuthService } from '../../services/auth.service';
 import { CommonModule } from '@angular/common';
 import { UserFlyoutComponent } from '../user-flyout/user-flyout.component';
@@ -13,7 +14,7 @@ import { UserFlyoutComponent } from '../user-flyout/user-flyout.component';
 export class SearchComponent {
   @Input() username = '';
   @Input() activeUsers: { userId: string; username: string; color?: string }[] = [];
-
+  theme = inject(ThemeService);
   userFlyoutOpen = false;
 
   constructor(public auth: AuthService) {}

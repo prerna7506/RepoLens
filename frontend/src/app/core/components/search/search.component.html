@@ -3,30 +3,72 @@
     @if (activeUsers.length > 0) {
       <div class="presence-chips" [title]="activeUsers.length + ' active'">
         @for (user of activeUsers.slice(0, 2); track user.userId) {
-          <span class="avatar-chip" [style.background]="user.color || 'linear-gradient(135deg, #facc15, #22d3ee)'">
-            {{ user.username.slice(0,2).toUpperCase() }}
+          <span
+            class="avatar-chip"
+            [style.background]="user.color || 'linear-gradient(135deg, #facc15, #22d3ee)'"
+          >
+            {{ user.username.slice(0, 2).toUpperCase() }}
           </span>
         }
       </div>
     }
 
-    <button class="icon-btn" title="Notifications">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    <button
+      class="icon-btn"
+      (click)="theme.toggle()"
+      [title]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+      [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+    >
+      @if (theme.theme() === 'dark') {
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+          />
+        </svg>
+      } @else {
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+      }
     </button>
 
     <!-- User Button with Flyout -->
     <div class="user-flyout-container">
-      <button class="icon-btn user-btn" 
-              title="Account"
-              (click)="toggleUserFlyout()"
-              [class.active]="userFlyoutOpen">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <button
+        class="icon-btn user-btn"
+        title="Account"
+        (click)="toggleUserFlyout()"
+        [class.active]="userFlyoutOpen"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
       </button>
-      
-      <app-user-flyout 
-        [(isOpen)]="userFlyoutOpen"
-        (logout)="onLogout()">
-      </app-user-flyout>
+
+      <app-user-flyout [(isOpen)]="userFlyoutOpen" (logout)="onLogout()"> </app-user-flyout>
     </div>
   </div>
 </header>
