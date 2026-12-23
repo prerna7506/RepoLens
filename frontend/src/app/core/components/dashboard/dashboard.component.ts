@@ -1,5 +1,5 @@
 import { Component, OnInit, OnDestroy, Inject, PLATFORM_ID, signal, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +12,7 @@ import { QueryService } from '../../services/query.service';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [FormsModule, SidebarComponent, SearchComponent],
+  imports: [FormsModule, SidebarComponent, SearchComponent, DatePipe],
   schemas: [
     CUSTOM_ELEMENTS_SCHEMA,
   ], 

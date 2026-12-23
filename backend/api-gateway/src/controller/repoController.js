@@ -124,7 +124,7 @@ async function listRepos(req, res, next) {
   try {
     await failStaleRepos(req.user.id);
     const result = await pool.query(
-      `SELECT r.id, r.github_url, r.status, r.task_id, r.created_at,
+      `SELECT r.id, r.github_url, r.status, r.task_id, r.created_at, r.updated_at,
               r.last_indexed_commit, COUNT(f.id) as file_count
        FROM repos r
        LEFT JOIN files f ON f.repo_id = r.id

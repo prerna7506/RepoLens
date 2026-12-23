@@ -282,7 +282,7 @@
               }
 
               <div class="repo-footer">
-                <span class="footer-meta">Last updated: {{ repo.last_updated || 'Recently' }}</span>
+                <span class="footer-meta">Last updated: {{ repo.updated_at || repo.created_at | date: 'd MMM y, HH:mm' : 'UTC' }}</span>
                 <span class="footer-meta">
                   <svg
                     width="14"
