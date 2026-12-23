@@ -1,4 +1,7 @@
-:host { display: block; height: 100vh; }
+:host { 
+  display: block; 
+  height: 100vh; 
+}
 
 .explorer-shell {
   display: flex;
@@ -6,7 +9,6 @@
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* Top bar */

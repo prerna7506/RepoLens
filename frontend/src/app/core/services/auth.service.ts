@@ -38,9 +38,12 @@ export class AuthService {
 
     try {
       const res = await firstValueFrom(
-        this.http.post<RefreshResponse>('/auth/refresh', {}, { withCredentials: true })
+        this.http.post<RefreshResponse>('/auth/refresh', {}, { withCredentials: true }),
       );
       this.setAccessToken(res.accessToken);
+      this.fetchProfile().subscribe({
+        error: (err) => console.error('Failed to load profile:', err),
+      });
     } catch {
       this.setAccessToken(null);
     } finally {
@@ -76,21 +79,21 @@ export class AuthService {
   }
 
   updateProfile(payload: { name: string; username: string; email: string }) {
-    return this.http.put<{ user: any }>('/api/users/profile', payload).pipe(
-      tap(res => this.currentUser.set(res.user))
-    );
+    return this.http
+      .put<{ user: any }>('/api/users/profile', payload)
+      .pipe(tap((res) => this.currentUser.set(res.user)));
   }
 
   logout(): void {
     this.http.post('/auth/logout', {}, { withCredentials: true }).subscribe({
       next: () => this.finishLogout(),
-      error: () => this.finishLogout()
+      error: () => this.finishLogout(),
     });
   }
 
   private finishLogout(): void {
     this.currentUser.set(null);
-    this.setAccessToken(null);  
+    this.setAccessToken(null);
     this.router.navigate(['/login']);
   }
 }

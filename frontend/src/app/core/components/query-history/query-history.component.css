@@ -8,7 +8,6 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-panel-alt, var(--bg-card));
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .history-header {
