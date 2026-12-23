@@ -328,12 +328,12 @@
           <path d="M3 12A9 3 0 0 0 21 12" />
         </svg>
         Index loaded for {{ repoLabel }} ({{ repoFileCount }} files)
-      </div>
-      @if (usage) {
+        @if (usage) {
         <span class="usage" [class.used-up]="usage.used >= usage.limit">
           {{ usage.used | number }} of {{ usage.limit | number }} tokens today · resets {{ usage.resetsAt | date: 'HH:mm' }}
         </span>
         }
+      </div>
       <div class="composer-input">
         <textarea
           [(ngModel)]="question"

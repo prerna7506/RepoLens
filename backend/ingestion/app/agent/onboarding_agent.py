@@ -211,7 +211,7 @@ def _counted_chat(repo_id: str, **params) -> dict:
     return choice
 
 def _explore_step(state: dict):
-    choice = chat(
+    choice = _counted_chat(
         state["repo_id"],
         model=EXPLORE_MODEL,
         messages=_build_messages(state),
