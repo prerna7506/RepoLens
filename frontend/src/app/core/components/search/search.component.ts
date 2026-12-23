@@ -3,11 +3,11 @@ import { ThemeService } from '../../services/theme.service';
 import { AuthService } from '../../services/auth.service';
 import { CommonModule } from '@angular/common';
 import { UserFlyoutComponent } from '../user-flyout/user-flyout.component';
-
+import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 @Component({
   selector: 'app-search',
   standalone: true,
-  imports: [CommonModule, UserFlyoutComponent],
+  imports: [CommonModule, UserFlyoutComponent, NotificationBellComponent],
   templateUrl: './search.component.html',
   styleUrl: './search.component.css'
 })
