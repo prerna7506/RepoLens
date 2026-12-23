@@ -342,3 +342,24 @@
 .line-text ::ng-deep .tok-type    { color: var(--tok-type); }
 .line-text ::ng-deep .tok-string  { color: var(--green); }
 .line-text ::ng-deep .tok-comment { color: var(--text-muted); font-style: italic; }
+
+/* ── Overview tab and guided tour ── */
+.overview-tab { font-family: inherit; font-weight: 600; }
+
+.code-line.highlighted {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.tour-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+}
+.tour-text { flex: 1 1 280px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.tour-count { font-size: 12px; font-weight: 600; color: var(--violet-text); }
+.tour-actions { display: flex; flex-wrap: wrap; gap: 8px; }

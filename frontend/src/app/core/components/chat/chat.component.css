@@ -690,3 +690,10 @@
   overflow-y: auto;
   padding: 16px;
 }
+
+.overview-tab { font-family: inherit; font-weight: 600; }
+
+.icon-btn.active {
+  background: var(--accent-soft);
+  color: var(--violet-text);
+}

@@ -35,17 +35,15 @@
 
         <!-- Code viewer (identical structure to chat component) -->
         <div class="code-panel">
-          @if (openTabs.length === 0) {
-            <div class="code-empty">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-                <polyline points="14 2 14 8 20 8"/>
-              </svg>
-              <p>Open a file from the file tree to view it here.</p>
-            </div>
-          } @else {
             <div class="code-tabs-row">
               <div class="code-tabs">
+                <button class="code-tab overview-tab" [class.active]="activeTabIndex === -1" (click)="selectTab(-1)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 7v14"/>
+              <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+            </svg>
+                  <span>Overview</span>
+                </button>
                 @for (tab of openTabs; track tab.path; let i = $index) {
                   <button class="code-tab" [class.active]="i === activeTabIndex" (click)="selectTab(i)">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -57,13 +55,47 @@
                   </button>
                 }
               </div>
+              @if (activeTab) {
               <div class="breadcrumb">
-                @for (part of breadcrumb(activeTab?.path || ''); track $index; let last = $last) {
+                @for (part of breadcrumb(activeTab.path); track $index; let last = $last) {
                   <span [class.last]="last">{{ part }}</span>
                   @if (!last) { <span class="sep">›</span> }
                 }
               </div>
+              }
             </div>
+
+            <app-overview
+              [hidden]="activeTabIndex !== -1"
+              [repoId]="repoId"
+              [repoName]="repoName"
+              (openSource)="openCitation($event)"
+              (startTour)="startTour($event)"
+              (askQuestion)="askQuestion($event)"
+              (loaded)="onOverviewLoaded($event)"
+            />
+
+            @if (tour && activeTab) {
+              <div class="tour-bar">
+                <div class="tour-text">
+                  <span class="tour-count">Tour: stop {{ tour.index + 1 }} of {{ tour.stops.length }}</span>
+                  <strong>{{ tour.stops[tour.index].reason }}</strong>
+                </div>
+                <div class="tour-actions">
+                  <button class="btn-ghost" (click)="endTour()">Exit</button>
+                  @if (tour.index > 0) {
+                    <button class="btn-ghost" (click)="goToStop(tour.index - 1)">Previous</button>
+                  }
+                  @if (tour.index < tour.stops.length - 1) {
+                    <button class="btn-primary" (click)="goToStop(tour.index + 1)">
+                      Next: {{ fileName(tour.stops[tour.index + 1].file) }} →
+                    </button>
+                  } @else {
+                    <button class="btn-primary" (click)="endTour()">Finish</button>
+                  }
+                </div>
+              </div>
+            }
 
             @if (activeFileViewers.length > 0) {
               <div class="presence-strip">
@@ -72,29 +104,28 @@
               </div>
             }
 
-            <div class="code-scroll">
-              @if (activeTab; as tab) {
+            @if (activeTab; as tab) {
+            <div class="code-scroll" #codeScroll>
                 @if (tab.loading) {
                   <div class="code-loading">Loading file…</div>
                 } @else if (tab.error) {
                   <div class="code-loading">{{ tab.error }}</div>
                 } @else {
                   @for (line of tab.lines; track $index; let i = $index) {
-                    <div class="code-line">
+                    <div class="code-line" [class.highlighted]="isHighlighted(i + 1)" [attr.data-line]="i + 1">
                       <span class="line-number">{{ i + 1 }}</span>
                       <span class="line-content" [innerHTML]="line"></span>
                     </div>
                   }
                 }
-              }
             </div>
 
             <div class="status-bar">
-              <span>{{ activeTab?.language || 'Plain Text' }}</span>
+              <span>{{ tab.language || 'Plain Text' }}</span>
               <span>UTF-8</span>
               <span class="status-right">AI Context Ready</span>
             </div>
-          }
+            }
         </div>
       </div>
     </div>

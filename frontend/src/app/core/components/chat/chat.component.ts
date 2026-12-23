@@ -16,6 +16,9 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { QueryService, Citation } from '../../services/query.service';
 import { SocketService } from '../../services/socket.service';
 import { RepoService, Repo } from '../../services/repo.service';
+import { OverviewContent } from '../../services/overview.service';
+import { OverviewComponent } from '../overview/overview.component';
+import { highlightLines } from '../../utils/highlight';
 import { FileTreeComponent } from '../file-tree/file-tree.component';
 import { QueryHistoryComponent } from '../query-history/query-history.component';
 import { FormatMessagePipe } from '../../pipe/format-message-pipe';
@@ -45,7 +48,7 @@ interface FileTab {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [FormsModule, FileTreeComponent, QueryHistoryComponent, FormatMessagePipe],
+  imports: [FormsModule, FileTreeComponent, QueryHistoryComponent, FormatMessagePipe, OverviewComponent],
   templateUrl: './chat.component.html',
   styleUrl: './chat.component.css',
 })
@@ -62,7 +65,12 @@ export class ChatComponent implements OnInit, OnDestroy {
   activeDrawer: 'files' | 'history' | null = null;
 
   openTabs: FileTab[] = [];
-  activeTabIndex = 0;
+  activeTabIndex = -1; // -1 is the Overview tab
+  suggestions = [
+    'How does routing work?',
+    'What middleware is used?',
+    'How is error handling done?',
+  ];
   highlightRange: { start: number; end: number } | null = null;
 
   @ViewChild('codeScroll') codeScrollRef?: ElementRef<HTMLDivElement>;
@@ -88,6 +96,13 @@ export class ChatComponent implements OnInit, OnDestroy {
       this.socketService.connect();
       this.socketService.joinRepo(this.repoId);
       this.setupSocketListeners();
+
+      // A question clicked on the repo page. Cleared so a reload doesn't ask again.
+      const { question, ...state } = history.state ?? {};
+      if (typeof question === 'string') {
+        history.replaceState(state, '');
+        this.askSuggestion(question);
+      }
     }
   }
 
@@ -107,7 +122,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     try {
       const u = new URL(this.repoUrl);
       const [, owner, name] = u.pathname.split('/');
-      return owner && name ? `${owner}/${name}` : this.repoUrl;
+      return owner && name ? `${owner}/${name.replace(/\.git$/, '')}` : this.repoUrl;
     } catch {
       return this.repoUrl;
     }
@@ -182,6 +197,22 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       },
     });
+  }
+
+  askSuggestion(question: string) {
+    this.question = question;
+    this.ask();
+  }
+
+  onOverviewLoaded(overview: OverviewContent) {
+    if (overview.suggestedQuestions.length) {
+      this.suggestions = overview.suggestedQuestions;
+      this.cdr.detectChanges();
+    }
+  }
+
+  openTour() {
+    this.router.navigate(['/explore', this.repoId], { queryParams: { tour: 1 } });
   }
 
   onHistoryItemSelected(item: any) {
@@ -306,9 +337,12 @@ export class ChatComponent implements OnInit, OnDestroy {
   closeTab(index: number, event: MouseEvent) {
     event.stopPropagation();
     this.openTabs.splice(index, 1);
-    if (this.activeTabIndex >= this.openTabs.length) {
-      this.activeTabIndex = Math.max(0, this.openTabs.length - 1);
+    // With no files left this becomes -1, which is the Overview tab.
+    if (index < this.activeTabIndex || this.activeTabIndex >= this.openTabs.length) {
+      this.activeTabIndex--;
     }
+    this.highlightRange = null;
+    this.selectedFile = this.activeTab?.path || '';
   }
 
   selectTab(index: number) {
@@ -320,12 +354,15 @@ export class ChatComponent implements OnInit, OnDestroy {
   private fetchFileContent(path: string, tab: FileTab) {
     this.queryService.getFileContent(this.repoId, path).subscribe({
       next: (res: { content: string }) => {
-        tab.lines = this.highlightTs(res.content);
+        tab.lines = this.highlightCode(res.content, path);
         tab.loading = false;
+        this.cdr.detectChanges();
+        this.scrollToHighlight();
       },
       error: () => {
         tab.error = 'Could not load file content.';
         tab.loading = false;
+        this.cdr.detectChanges();
       },
     });
   }
@@ -358,36 +395,20 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.openFile(citation.file);
     this.highlightRange = { start: citation.startLine, end: citation.endLine };
 
-    if (!isPlatformBrowser(this.platformId)) return;
-    setTimeout(() => {
-      const container = this.codeScrollRef?.nativeElement;
-      const target = container?.querySelector(`[data-line="${citation.startLine}"]`);
-      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 150);
+    this.cdr.detectChanges();
+    this.scrollToHighlight();
   }
 
-  private highlightTs(code: string): SafeHtml[] {
-    const escapeHtml = (s: string) =>
-      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  private scrollToHighlight() {
+    if (!this.highlightRange) return;
+    const line = this.codeScrollRef?.nativeElement.querySelector(
+      `[data-line="${this.highlightRange.start}"]`,
+    );
+    line?.scrollIntoView({ block: 'start' });
+  }
 
-    const keywords =
-      /\b(import|export|const|let|var|function|return|if|else|for|while|new|class|interface|extends|implements|from|as|async|await|try|catch|throw|typeof|in|of|void|this|public|private|protected|readonly)\b/g;
-    const types = /\b(string|number|boolean|any|unknown|Request|Response|NextFunction)\b/g;
-
-    return code.split('\n').map((rawLine) => {
-      let line = escapeHtml(rawLine);
-
-      line = line.replace(
-        /(&#39;|'|")((?:\\.|(?!\1).)*)\1/g,
-        (m) => `<span class="tok-string">${m}</span>`,
-      );
-
-      line = line.replace(/(\/\/.*$)/, '<span class="tok-comment">$1</span>');
-      line = line.replace(keywords, '<span class="tok-keyword">$1</span>');
-      line = line.replace(types, '<span class="tok-type">$1</span>');
-
-      return this.sanitizer.bypassSecurityTrustHtml(line || '&nbsp;');
-    });
+  private highlightCode(code: string, path: string): SafeHtml[] {
+    return highlightLines(code, path).map((line) => this.sanitizer.bypassSecurityTrustHtml(line));
   }
 
   ngOnDestroy() {

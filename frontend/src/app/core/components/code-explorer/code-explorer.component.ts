@@ -1,10 +1,13 @@
-import { Component, OnInit, Inject, PLATFORM_ID, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, Inject, PLATFORM_ID, ChangeDetectorRef, ElementRef, ViewChild } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { RepoService } from '../../services/repo.service';
-import { QueryService } from '../../services/query.service';
+import { QueryService, Citation } from '../../services/query.service';
+import { OverviewContent, TourStop } from '../../services/overview.service';
+import { OverviewComponent } from '../overview/overview.component';
+import { highlightLines } from '../../utils/highlight';
 import { FileTreeComponent } from '../file-tree/file-tree.component';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { SearchComponent } from '../search/search.component';
@@ -28,7 +31,7 @@ interface OpenTab {
 @Component({
   selector: 'app-code-explorer',
   standalone: true,
-  imports: [CommonModule, RouterModule, FileTreeComponent, SidebarComponent, SearchComponent],
+  imports: [CommonModule, RouterModule, FileTreeComponent, SidebarComponent, SearchComponent, OverviewComponent],
   templateUrl: './code-explorer.component.html',
   styleUrls: ['./code-explorer.component.css'],
 })
@@ -39,10 +42,15 @@ export class CodeExplorerComponent implements OnInit {
   branch = 'main';
 
   openTabs: OpenTab[] = [];
-  activeTabIndex = 0;
+  activeTabIndex = -1; // -1 is the Overview tab
   activeTabPath: string | null = null;
 
   activeUsers: ActiveUser[] = [];
+
+  highlightRange: { start: number; end: number } | null = null;
+  tour: { stops: TourStop[]; index: number } | null = null;
+
+  @ViewChild('codeScroll') codeScrollRef?: ElementRef<HTMLDivElement>;
 
   constructor(
     private route: ActivatedRoute,
@@ -72,6 +80,7 @@ export class CodeExplorerComponent implements OnInit {
   }
 
   onFileSelected(path: string) {
+    this.highlightRange = null;
     const existingIndex = this.openTabs.findIndex((t) => t.path === path);
     if (existingIndex >= 0) {
       this.activeTabIndex = existingIndex;
@@ -93,9 +102,10 @@ export class CodeExplorerComponent implements OnInit {
 
     this.queryService.getFileContent(this.repoId, path).subscribe({
       next: (res: any) => {
-        tab.lines = this.highlightCode(res.content, tab.language);
+        tab.lines = this.highlightCode(res.content, path);
         tab.loading = false;
         this.cdr.detectChanges();
+        this.scrollToHighlight();
       },
       error: (err: any) => {
         tab.error = 'Could not load file content.';
@@ -106,7 +116,58 @@ export class CodeExplorerComponent implements OnInit {
     });
   }
 
+  /* ── Overview and guided tour ── */
+
+  openCitation(citation: Pick<Citation, 'file' | 'startLine' | 'endLine'>) {
+    this.onFileSelected(citation.file);
+    this.highlightRange = { start: citation.startLine, end: citation.endLine };
+    this.cdr.detectChanges();
+    this.scrollToHighlight();
+  }
+
+  onOverviewLoaded(overview: OverviewContent) {
+    // The chat screen links here with ?tour=1.
+    if (this.route.snapshot.queryParamMap.get('tour') && !this.tour && overview.startHere.length) {
+      this.startTour(overview.startHere);
+      this.router.navigate([], { queryParams: {}, replaceUrl: true });
+    }
+  }
+
+  startTour(stops: TourStop[]) {
+    this.tour = { stops, index: 0 };
+    this.openCitation(stops[0]);
+  }
+
+  goToStop(index: number) {
+    if (!this.tour?.stops[index]) return;
+    this.tour.index = index;
+    this.openCitation(this.tour.stops[index]);
+  }
+
+  endTour() {
+    this.tour = null;
+    this.selectTab(-1);
+  }
+
+  askQuestion(question: string) {
+    this.router.navigate(['/chat', this.repoId], { state: { question } });
+  }
+
+  isHighlighted(lineNumber: number): boolean {
+    const range = this.highlightRange;
+    return !!range && lineNumber >= range.start && lineNumber <= range.end;
+  }
+
+  private scrollToHighlight() {
+    if (!this.highlightRange) return;
+    const line = this.codeScrollRef?.nativeElement.querySelector(
+      `[data-line="${this.highlightRange.start}"]`,
+    );
+    line?.scrollIntoView({ block: 'start' });
+  }
+
   selectTab(index: number) {
+    this.highlightRange = null;
     this.activeTabIndex = index;
     this.activeTabPath = this.openTabs[index]?.path || null;
   }
@@ -114,9 +175,11 @@ export class CodeExplorerComponent implements OnInit {
   closeTab(index: number, event: Event) {
     event.stopPropagation();
     this.openTabs.splice(index, 1);
-    if (this.activeTabIndex >= this.openTabs.length) {
-      this.activeTabIndex = Math.max(0, this.openTabs.length - 1);
+    // With no files left this becomes -1, which is the Overview tab.
+    if (index < this.activeTabIndex || this.activeTabIndex >= this.openTabs.length) {
+      this.activeTabIndex--;
     }
+    this.highlightRange = null;
     this.activeTabPath = this.openTabs[this.activeTabIndex]?.path || null;
   }
 
@@ -143,7 +206,7 @@ export class CodeExplorerComponent implements OnInit {
     try {
       const u = new URL(url);
       const parts = u.pathname.split('/').filter(Boolean);
-      return { owner: parts[0] || 'unknown', name: parts[1] || 'unknown' };
+      return { owner: parts[0] || 'unknown', name: parts[1]?.replace(/\.git$/, '') || 'unknown' };
     } catch {
       return { owner: 'unknown', name: 'unknown' };
     }
@@ -165,30 +228,10 @@ export class CodeExplorerComponent implements OnInit {
     return map[ext] || 'Plain Text';
   }
 
-  private highlightCode(code: string, language: string): SafeHtml[] {
-    const escapeHtml = (s: string) =>
-      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-    const keywords =
-      /\b(import|export|const|let|var|function|return|if|else|for|while|new|class|interface|extends|implements|from|as|async|await|try|catch|throw|typeof|in|of|void|this|public|private|protected|readonly|static|yield)\b/g;
-    const types = /\b(string|number|boolean|any|unknown|void|null|undefined|true|false)\b/g;
-
-    return code.split('\n').map((rawLine) => {
-      let line = escapeHtml(rawLine);
-
-      line = line.replace(/(\/\/.*$)/, '<span class="tok-comment">$1</span>');
-
-      line = line.replace(
-        /(&#39;|'|")((?:\\.|(?!\1).)*)\1/g,
-        (m) => `<span class="tok-string">${m}</span>`,
-      );
-
-      line = line.replace(keywords, '<span class="tok-keyword">$1</span>');
-      line = line.replace(types, '<span class="tok-type">$1</span>');
-
-      return this.sanitizer.bypassSecurityTrustHtml(line || '&nbsp;');
-    });
+  private highlightCode(code: string, path: string): SafeHtml[] {
+    return highlightLines(code, path).map((line) => this.sanitizer.bypassSecurityTrustHtml(line));
   }
+
   openChat(repoId: string) {
     this.router.navigate(['/chat', repoId]);
   }

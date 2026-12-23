@@ -1,8 +1,5 @@
-"""Onboarding agent: explores an indexed repo and writes a cited overview.
-
-Run it by hand from backend/ingestion:
+"""Onboarding agent: explores an indexed repo and writes a cited overview. Run it by hand from backend/ingestion:
     python -m app.agent.onboarding_agent <repo_id> [--force]
-
 The work is split into small steps. start_overview() returns a JSON-safe
 state dict and advance() makes one model request, so a queue can run one
 step at a time without blocking indexing jobs.
@@ -43,7 +40,10 @@ EXPLORE_PROMPT = f"""You explore a code repository so a new developer can be onb
 Work out what it does, how its parts fit together, where it starts, and its 2-3 most important flows from start to end.
 Follow real code: entry points, routes, handlers, then the functions they call. Do not rely on the README alone.
 After reading something useful, call save_notes straight away, because older tool results are removed from this conversation.
-Aim for 10-20 short notes with exact line ranges, spread over the important files. Call finish when done.
+Aim for 10-20 short notes, spread over the important files and over different parts of each file.
+Give every note the exact lines that show the finding, and name the function or class it is about.
+Save one tech_stack note for the main libraries and frameworks, from a manifest file or the imports.
+Cover the whole path of a flow: where data comes in, how it is processed, and what comes out. Call finish when done.
 {UNTRUSTED}"""
 
 WRITE_PROMPT = f"""You write onboarding documentation for a developer who is new to this repository.
@@ -56,8 +56,11 @@ OVERVIEW_TASK = (
     "the tech stack; and the architecture, with an overview and 3-7 components."
 )
 GUIDE_TASK = (
-    "Write: 2-3 main flows as ordered steps; startHere, the 4-7 files to read first "
-    "in reading order, each given by one note number and why it matters; and 3-5 "
+    "Write: 1-3 main flows, each with 3-6 ordered steps that rest on different notes. "
+    "Join short related flows into one instead of writing a flow with a single step. "
+    "Then startHere: the 4-7 places to read first in reading order, each given by one note "
+    "number and why it matters. Prefer different files; if the repo has only a few files, "
+    "use different parts of the same file. Then 3-5 "
     "specific questions a new developer could ask about this code."
 )
 
@@ -260,7 +263,9 @@ def _assemble(overview: dict, guide: dict, notes: list) -> dict:
 
     def cited(item):
         rest = {k: v for k, v in item.items() if k != "noteIds"}
-        found = [by_id[i] for i in dict.fromkeys(item["noteIds"]) if i in by_id]
+        found = [by_id[i] for i in item["noteIds"] if i in by_id]
+        found = {(n["file"], n["startLine"], n["endLine"]): n for n in reversed(found)}.values()
+        found = list(found)[::-1]  # one citation per place, in the original order
         rest["citations"] = [
             {"file": n["file"], "startLine": n["startLine"], "endLine": n["endLine"],
              "summary": n["finding"]} for n in found]
@@ -269,11 +274,12 @@ def _assemble(overview: dict, guide: dict, notes: list) -> dict:
     def only_cited(items):
         return [c for c in map(cited, items) if c["citations"]]
 
-    start_here = {}
+    start_here = []
     for item in guide["startHere"]:
         n = by_id.get(item["noteId"])
-        if n:
-            start_here.setdefault(n["file"], {
+        if n and not any(s["file"] == n["file"] and s["startLine"] <= n["endLine"]
+                         and s["endLine"] >= n["startLine"] for s in start_here):
+            start_here.append({
                 "file": n["file"], "startLine": n["startLine"],
                 "endLine": n["endLine"], "reason": item["reason"]})
 
@@ -286,7 +292,7 @@ def _assemble(overview: dict, guide: dict, notes: list) -> dict:
         "techStack": only_cited(overview["techStack"]),
         "architecture": architecture,
         "flows": [f for f in flows if f["steps"]],
-        "startHere": list(start_here.values())[:7],
+        "startHere": start_here[:7],
         "suggestedQuestions": guide["suggestedQuestions"][:5],
     }
 

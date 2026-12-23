@@ -1,5 +1,7 @@
 import os
+import re
 from collections import Counter
+from difflib import SequenceMatcher
 import psycopg2
 import requests
 from psycopg2.extras import RealDictCursor
@@ -15,7 +17,10 @@ EMBED_SERVICE_URL = os.getenv(
 MAX_READ_LINES = 120
 MAX_RESULT_TOKENS = 1100
 MAX_NOTES = 30
-NOTE_TOPICS = ["purpose", "architecture", "flow", "entry_point", "setup"]
+NOTE_TOPICS = ["purpose", "tech_stack", "architecture", "entry_point", "flow", "setup"]
+# finish() asks once for any of these that has no note yet.
+EXPECTED_TOPICS = ["purpose", "tech_stack", "entry_point", "flow"]
+MAX_SNAP_LINES = 200
 
 def query(sql: str, params=()) -> list:
     """Run one statement on its own connection, so no connection sits idle
@@ -262,6 +267,11 @@ class OnboardingTools:
         lines = [n for n in self.seen[path] if start <= n <= end]
         if not lines:
             return f'Rejected: you have not seen lines {start}-{end} of "{path}".'
+        start, end = self._align(path, finding, start, end)
+        lines = [n for n in self.seen[path] if start <= n <= end] or lines
+        duplicate = self._find_duplicate(path, finding, lines[0], lines[-1])
+        if duplicate:
+            return f"Already saved as note {duplicate}. Look at something new."
         topic = note.get("topic")
         self.notes.append({
             "id": len(self.notes) + 1,
@@ -273,9 +283,54 @@ class OnboardingTools:
         })
         return f"Saved as note {len(self.notes)}."
 
+    def _align(self, path: str, finding: str, start: int, end: int):
+        """The model's line ranges can drift. If the finding names a function
+        or class that the range only partly covers, use its exact lines."""
+        extents = {}
+        for row in query(
+            """SELECT c.name, c.start_line, c.end_line
+               FROM chunks c JOIN files f ON f.id = c.file_id
+               WHERE f.repo_id = %s AND f.path = %s
+                 AND c.type IN ('function', 'class', 'method')""",
+            (self.repo_id, path),
+        ):
+            name = re.sub(r" \(part \d+\)$", "", row["name"] or "")
+            # A method also extends its class, whose own chunk is only the header.
+            for key in {name, name.rpartition(".")[0]} - {""}:
+                low, high = extents.get(key, (row["start_line"], row["end_line"]))
+                extents[key] = (min(low, row["start_line"]), max(high, row["end_line"]))
+
+        named = [
+            (low, high) for name, (low, high) in extents.items()
+            if low <= end and high >= start
+            and re.search(rf"(?<!\w){re.escape(name.split('.')[-1])}(?!\w)", finding)
+        ]
+        if not named:
+            return start, end
+        low, high = min(n[0] for n in named), max(n[1] for n in named)
+        inside = low <= start and end <= high
+        return (start, end) if inside or high - low >= MAX_SNAP_LINES else (low, high)
+
+    def _find_duplicate(self, path: str, finding: str, start: int, end: int):
+        for note in self.notes:
+            if note["file"] != path:
+                continue
+            shared = min(end, note["endLine"]) - max(start, note["startLine"]) + 1
+            total = max(end, note["endLine"]) - min(start, note["startLine"]) + 1
+            alike = SequenceMatcher(None, finding.lower(), note["finding"].lower()).ratio()
+            if shared / total >= 0.8 and alike >= 0.6:
+                return note["id"]
+        return None
+
     def finish(self) -> str:
         if not self.notes:
             return "Save some notes before finishing."
+        covered = {n["topic"] for n in self.notes}
+        missing = [t for t in EXPECTED_TOPICS if t not in covered]
+        if missing and not self.state.get("asked_for_missing"):
+            self.state["asked_for_missing"] = True
+            return (f"No notes yet for: {', '.join(missing)}. Look for these and save notes, "
+                    "or call finish again if the repo does not have them.")
         self.state["finished"] = True
         return "Done."
 

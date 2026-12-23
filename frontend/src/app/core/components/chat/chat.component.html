@@ -39,6 +39,12 @@
           }
         </div>
         }
+        <button class="icon-btn" title="Overview" aria-label="Overview" [class.active]="activeTabIndex === -1" (click)="selectTab(-1)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 7v14"/>
+              <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+            </svg>
+        </button>
         <button class="icon-btn" title="Files" (click)="toggleDrawer('files')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round">
@@ -94,9 +100,9 @@
         </div>
         <p>Ask anything about this codebase</p>
         <div class="suggestions">
-          <button (click)="question='How does routing work?'; ask()">How does routing work?</button>
-          <button (click)="question='What middleware is used?'; ask()">What middleware is used?</button>
-          <button (click)="question='How is error handling done?'; ask()">How is error handling done?</button>
+          @for (suggestion of suggestions; track suggestion) {
+          <button (click)="askSuggestion(suggestion)">{{ suggestion }}</button>
+          }
         </div>
       </div>
       }
@@ -205,19 +211,15 @@
 
   <!-- Right: Code viewer -->
   <section class="panel code-panel">
-    @if (openTabs.length === 0) {
-    <div class="code-empty">
-      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-        stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-        <polyline points="14 2 14 8 20 8" />
-      </svg>
-      <p>Open a file from a citation or the file browser to view it here.</p>
-      <button class="ghost-btn" (click)="toggleDrawer('files')">Browse files</button>
-    </div>
-    } @else {
     <div class="code-tabs-row">
       <div class="code-tabs">
+        <button class="code-tab overview-tab" [class.active]="activeTabIndex === -1" (click)="selectTab(-1)">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 7v14"/>
+              <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+            </svg>
+          <span>Overview</span>
+        </button>
         @for (tab of openTabs; track tab.path; let i = $index) {
         <button class="code-tab" [class.active]="i === activeTabIndex" (click)="selectTab(i)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -230,13 +232,25 @@
         </button>
         }
       </div>
+      @if (activeTab) {
       <div class="breadcrumb">
-        @for (part of breadcrumb(activeTab?.path || ''); track $index; let last = $last) {
+        @for (part of breadcrumb(activeTab.path); track $index; let last = $last) {
         <span [class.last]="last">{{ part }}</span>
         @if (!last) { <span class="sep">›</span> }
         }
       </div>
+      }
     </div>
+
+    <app-overview
+      [hidden]="activeTabIndex !== -1"
+      [repoId]="repoId"
+      [repoName]="repoLabel.split('/').pop() || ''"
+      [compact]="true"
+      (openSource)="jumpToCitation($event)"
+      (startTour)="openTour()"
+      (loaded)="onOverviewLoaded($event)"
+    />
 
     @if (activeFileViewers.length > 0) {
     <div class="presence-strip">
@@ -245,8 +259,8 @@
     </div>
     }
 
+    @if (activeTab; as tab) {
     <div class="code-scroll" #codeScroll>
-      @if (activeTab; as tab) {
       @if (tab.loading) {
       <div class="code-loading">Loading file…</div>
       } @else if (tab.error) {
@@ -257,7 +271,6 @@
         <span class="line-number">{{ i + 1 }}</span>
         <span class="line-content" [innerHTML]="line"></span>
       </div>
-      }
       }
       }
     </div>

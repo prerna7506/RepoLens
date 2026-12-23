@@ -1,0 +1,162 @@
+<ng-template #sources let-citations>
+  @if (citations.length) {
+    <div class="sources">
+      @for (c of citations; track $index) {
+        <button type="button" class="source" [title]="c.file + ': ' + c.summary" (click)="openSource.emit(c)">
+          <span class="name">{{ fileName(c.file) }}</span>:{{ lines(c) }}
+        </button>
+      }
+    </div>
+  }
+</ng-template>
+
+@if (overview(); as o) {
+  @if (working()) {
+    <div class="notice" role="status">Writing a new version. {{ progressText() }}.</div>
+  } @else if (requestError() || data()?.error) {
+    <div class="notice" role="status">
+      <span>{{ requestError() || 'The new version could not be written. ' + data()?.error }}</span>
+      @if (data()?.error) {
+        <button type="button" class="btn" (click)="write()" [disabled]="requesting()">Try again</button>
+      }
+    </div>
+  } @else if (data()?.outdated) {
+    <div class="notice" role="status">
+      <span>The code has changed since this was written.</span>
+      <button type="button" class="btn" (click)="write()" [disabled]="requesting()">Update</button>
+    </div>
+  }
+
+  <div class="content">
+    <section>
+      <div class="title-row">
+        <h1>{{ repoName() || 'Overview' }}</h1>
+        <span class="written">
+          Written by AI from commit {{ data()?.commit?.slice(0, 7) }}
+          @if (!compact() && !working() && !data()?.outdated) {
+            <button type="button" class="btn" (click)="write()" [disabled]="requesting()">Rewrite</button>
+          }
+        </span>
+      </div>
+      <p class="summary">{{ o.summary.text }}</p>
+      <ng-container [ngTemplateOutlet]="sources" [ngTemplateOutletContext]="{ $implicit: o.summary.citations }" />
+      @if (techStack()) {
+        <p class="tech">Built with {{ techStack() }}</p>
+      }
+    </section>
+
+    <div class="columns">
+      @if (!compact() && flow(); as f) {
+        <section class="flows">
+          <h2>How it works</h2>
+          @if (o.flows.length > 1) {
+            <div class="switch" role="group" aria-label="Choose a flow">
+              @for (item of o.flows; track $index) {
+                <button
+                  type="button"
+                  [class.active]="$index === flowIndex()"
+                  [attr.aria-pressed]="$index === flowIndex()"
+                  (click)="flowIndex.set($index)"
+                >
+                  {{ item.title }}
+                </button>
+              }
+            </div>
+          } @else {
+            <h3>{{ f.title }}</h3>
+          }
+          <p class="muted">{{ f.description }}</p>
+          <ol class="steps">
+            @for (step of f.steps; track $index) {
+              <li>
+                <p>{{ step.text }}</p>
+                <ng-container [ngTemplateOutlet]="sources" [ngTemplateOutletContext]="{ $implicit: step.citations }" />
+              </li>
+            }
+          </ol>
+        </section>
+      }
+
+      @if (o.startHere.length) {
+        <section class="start">
+          <div class="title-row">
+            <h2>Start here</h2>
+            @if (o.startHere.length > 1) {
+              <button type="button" class="btn" (click)="startTour.emit(o.startHere)">Take the tour →</button>
+            }
+          </div>
+          <ol class="stops">
+            @for (stop of o.startHere; track $index) {
+              <li>
+                <button type="button" class="stop" [title]="stop.file" (click)="openStop(stop)">
+                  <span class="number">{{ $index + 1 }}</span>
+                  <span class="stop-text">
+                    <span class="file"><span class="name">{{ fileName(stop.file) }}</span>:{{ lines(stop) }}</span>
+                    <span class="muted">{{ stop.reason }}</span>
+                  </span>
+                </button>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    </div>
+
+    @if (!compact()) {
+      <section>
+        <h2>Main parts</h2>
+        <p class="muted">{{ o.architecture.overview }}</p>
+        <div class="parts">
+          @for (part of o.architecture.components; track $index) {
+            <div class="part">
+              <h3>{{ part.name }}</h3>
+              <p>{{ part.description }}</p>
+              <ng-container [ngTemplateOutlet]="sources" [ngTemplateOutletContext]="{ $implicit: part.citations }" />
+            </div>
+          }
+        </div>
+      </section>
+
+      @if (o.suggestedQuestions.length) {
+        <section>
+          <h2>Ask about this repository</h2>
+          <div class="questions">
+            @for (q of o.suggestedQuestions; track $index) {
+              <button type="button" (click)="askQuestion.emit(q)">{{ q }}</button>
+            }
+          </div>
+        </section>
+      }
+    }
+  </div>
+} @else if (loadFailed()) {
+  <div class="state">
+    <h2>The overview couldn't be loaded</h2>
+    <p>Check your connection and try again. You can still browse files.</p>
+    <button type="button" class="btn" (click)="load()">Try again</button>
+  </div>
+} @else if (!data()) {
+  <div class="state"><p role="status">Loading the overview…</p></div>
+} @else if (working()) {
+  <div class="state">
+    <h2>Writing the overview</h2>
+    <p>This can take 5 to 10 minutes. You can browse files and ask questions while you wait.</p>
+    <p class="progress" role="status"><span class="dot"></span>{{ progressText() }}</p>
+  </div>
+} @else {
+  <div class="state">
+    @if (data()?.status === 'failed') {
+      <h2>The overview couldn't be written</h2>
+      <p>{{ requestError() || data()?.error }}</p>
+    } @else {
+      <h2>No overview yet</h2>
+      <p>Get a summary of this repository, how it works and which files to read first.</p>
+      @if (requestError()) {
+        <p class="error" role="alert">{{ requestError() }}</p>
+      }
+    }
+    <button type="button" class="btn primary" (click)="write()" [disabled]="requesting()">
+      {{ data()?.status === 'failed' ? 'Try again' : 'Write the overview' }}
+    </button>
+  </div>
+}
