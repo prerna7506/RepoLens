@@ -195,8 +195,24 @@ def _run_tool_call(tools: OnboardingTools, call: dict) -> str:
         logger.warning("onboarding_tool_failed", tool=function["name"], error=str(err))
         return f"Error: {function['name']} failed. Try something else."
 
+def _counted_chat(repo_id: str, **params) -> dict:
+    """chat(), with the tokens saved to the repo owner's daily usage."""
+    choice = chat(**params)
+    try:
+        query(
+            """INSERT INTO token_usage (user_id, day, source, tokens)
+               SELECT user_id, (now() AT TIME ZONE 'utc')::date, 'overview', %s
+               FROM repos WHERE id = %s
+               ON CONFLICT (user_id, day, source)
+               DO UPDATE SET tokens = token_usage.tokens + EXCLUDED.tokens""",
+            (choice["tokens"], repo_id))
+    except Exception as err:
+        logger.warning("token_usage_not_saved", repo_id=repo_id, error=str(err))
+    return choice
+
 def _explore_step(state: dict):
     choice = chat(
+        state["repo_id"],
         model=EXPLORE_MODEL,
         messages=_build_messages(state),
         tools=TOOL_DEFINITIONS,

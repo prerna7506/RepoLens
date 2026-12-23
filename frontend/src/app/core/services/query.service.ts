@@ -8,9 +8,24 @@ export interface Citation {
   startLine: number;
   endLine: number;
   summary: string;
+  verified?: boolean;
+}
+
+export interface Verification {
+  supported: number;
+  total: number;
+  claims: { claim: string; verdict: 'supported' | 'partly' | 'unsupported'; reason: string }[];
+}
+
+export interface TokenUsage {
+  used: number;
+  overview: number;
+  limit: number;
+  resetsAt: string;
 }
 
 export interface QueryResponse {
+  id: string;
   answer: string;
   citations: Citation[];
 }
@@ -34,6 +49,14 @@ export class QueryService {
     }).pipe(
       timeout(300000) 
     );
+  }
+
+  verify(queryId: string): Observable<Verification> {
+    return this.http.post<Verification>(`/api/query/${queryId}/verify`, {});
+  }
+
+  getUsage(): Observable<TokenUsage> {
+    return this.http.get<TokenUsage>('/api/query/usage');
   }
 
   getHistory(repoId: string): Observable<{ queries: QueryHistory[] }> {

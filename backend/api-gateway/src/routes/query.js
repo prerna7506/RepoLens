@@ -1,13 +1,20 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
-const { rateLimiter } = require('../middleware/rateLimiter');
-const { queryRepo, getHistory, getAllHistory, getQueryStats } = require('../controller/queryController');
+const { rateLimit } = require('../middleware/rateLimiter');
+const { tokenBudget } = require('../middleware/tokenBudget');
+const {
+  queryRepo, verifyAnswer, getHistory, getAllHistory, getQueryStats, getTokenUsage
+} = require('../controller/queryController');
 
-router.post('/', requireAuth, rateLimiter, queryRepo);
+const HOUR = 60 * 60;
+
+router.post('/', requireAuth, rateLimit('chat', 20, HOUR), tokenBudget, queryRepo);
+router.post('/:id/verify', requireAuth, rateLimit('verify', 20, HOUR), tokenBudget, verifyAnswer);
 
 router.get('/history', requireAuth, getAllHistory);
-
-router.get('/:repo_id/history', requireAuth, getHistory);
 router.get('/stats', requireAuth, getQueryStats);
+router.get('/usage', requireAuth, getTokenUsage);
+router.get('/:repo_id/history', requireAuth, getHistory);
+
 module.exports = router;

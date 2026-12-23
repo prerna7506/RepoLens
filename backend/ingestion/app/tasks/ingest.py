@@ -239,6 +239,7 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                    )""",
                 (repo_id,)
             )
+            cur.execute("DELETE FROM files WHERE repo_id = %s", (repo_id,))
             cur.execute(
                 "DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE repo_id = %s)",
                 (repo_id,)

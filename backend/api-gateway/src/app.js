@@ -13,6 +13,7 @@ const healthRoutes = require('./routes/health');
 const repoRoutes = require('./routes/repos');
 const queryRoutes = require('./routes/query');
 const webhookRoutes = require('./routes/webhooks');
+const notificationRoutes = require('./routes/notifications');
 const pool = require('./db/db_connection.js'); 
 const app = express();
 
@@ -30,7 +31,7 @@ app.use(requestLogger);
 app.get('/', (req, res) => {
   res.json({ service: 'RepoLens API', status: 'running', health: '/health' });
 });
-
+app.use('/api/notifications', notificationRoutes);
 app.use('/health', healthRoutes);
 app.use('/auth', authRoutes);
 app.use('/api/users', userRoutes);  

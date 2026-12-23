@@ -52,7 +52,8 @@ def chat(**params) -> dict:
         raise RetryLater(f"Could not reach Groq ({type(err).__name__})", 10) from err
 
     if response.ok:
-        return response.json()["choices"][0]
+        data = response.json()
+        return {**data["choices"][0], "tokens": (data.get("usage") or {}).get("total_tokens", 0)}
 
     try:
         error = response.json().get("error") or {}
