@@ -6,7 +6,7 @@ celery_app = Celery(
     "ingestion_worker",
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=["app.tasks.ingest"]
+    include=["app.tasks.ingest", "app.tasks.onboarding"]
 )
 
 celery_app.conf.update(

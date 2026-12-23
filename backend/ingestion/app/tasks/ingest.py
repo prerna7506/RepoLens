@@ -460,6 +460,15 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
             db.close()
 
 
+def queue_first_overview(repo_id: str):
+    """Start the onboarding agent for a newly indexed repo. The repo is
+    already indexed, so a problem here must never mark it as failed."""
+    try:
+        celery_app.send_task("start_overview", args=[repo_id, True])
+    except Exception as e:
+        logger.warning("overview_not_queued", error=str(e), repo_id=repo_id)
+
+
 # ── Task 2: embed one batch, then queue the next ───────────
 @celery_app.task(bind=True, name="embed_repo_batch")
 def embed_repo_batch(self, repo_id: str, commit_sha: str):
@@ -528,6 +537,7 @@ def embed_repo_batch(self, repo_id: str, commit_sha: str):
         )
         db.commit()
         logger.info("ingestion_complete", repo_id=repo_id)
+        queue_first_overview(repo_id)
         return {"status": "completed", "repo_id": repo_id}
 
     except SoftTimeLimitExceeded:

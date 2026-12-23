@@ -84,6 +84,16 @@ def start_ingest(req: IngestRequest):
     )
     return {"task_id": task.id}
 
+class OverviewRequest(BaseModel):
+    repo_id: str
+
+
+@app.post("/overview")
+def request_overview(req: OverviewRequest):
+    task = celery_app.send_task("start_overview", args=[req.repo_id])
+    return {"task_id": task.id}
+
+
 class EmbedRequest(BaseModel):
     text: str
 

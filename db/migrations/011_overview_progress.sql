@@ -1,0 +1,1 @@
+ALTER TABLE repo_overviews ADD COLUMN IF NOT EXISTS progress JSONB;

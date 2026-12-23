@@ -28,6 +28,36 @@ async function userOwnsRepo(repoId, userId) {
   return result.rowCount > 0;
 }
 
+// Marks the repo as queued only if nothing is processing it.
+// One UPDATE, so two simultaneous clicks can't both succeed.
+async function claimRepo(repoId, userId) {
+  const result = await pool.query(
+    `UPDATE repos SET status = 'queued', task_id = NULL
+     WHERE id = $1 AND user_id = $2 AND status <> ALL($3::text[])
+     RETURNING clone_url`,
+    [repoId, userId, IN_PROGRESS_STATUSES]
+  );
+  return result.rows[0] || null;
+}
+
+// The repo must already be 'queued'. Afterwards only task_id is saved,
+// so the worker's own status updates are never overwritten.
+async function startIngest(repoId, cloneUrl) {
+  let taskId;
+  try {
+    const response = await axios.post(`${WORKER_URL}/ingest`, {
+      repo_id: repoId,
+      clone_url: cloneUrl
+    });
+    taskId = response.data.task_id;
+  } catch (err) {
+    await pool.query("UPDATE repos SET status = 'failed' WHERE id = $1", [repoId]);
+    throw err;
+  }
+  await pool.query('UPDATE repos SET task_id = $1 WHERE id = $2', [taskId, repoId]);
+  return taskId;
+}
+
 async function createRepo(req, res, next) {
   try {
     const { github_url } = req.body;
@@ -58,15 +88,11 @@ async function createRepo(req, res, next) {
 
 
       if (status === 'failed') {
-        const workerResponse = await axios.post(`${WORKER_URL}/ingest`, {
-          repo_id: id,
-          clone_url: cloneUrl
-        });
-        const taskId = workerResponse.data.task_id;
-        await pool.query(
-          'UPDATE repos SET status = $1, task_id = $2 WHERE id = $3',
-          ['queued', taskId, id]
-        );
+        const claimed = await claimRepo(id, userId);
+        if (!claimed) {
+          return res.status(409).json({ error: 'Repo is already being processed' });
+        }
+        const taskId = await startIngest(id, claimed.clone_url);
         const result = await pool.query(
           'SELECT id, github_url, status, task_id FROM repos WHERE id = $1',
           [id]
@@ -93,27 +119,14 @@ async function createRepo(req, res, next) {
 
     const result = await pool.query(
       `INSERT INTO repos (user_id, github_url, clone_url, status)
-       VALUES ($1, $2, $3, 'pending')
+       VALUES ($1, $2, $3, 'queued')
        RETURNING id, github_url, status`,
       [userId, github_url, cloneUrl]
     );
     const repo = result.rows[0];
+    const taskId = await startIngest(repo.id, cloneUrl);
 
-    const workerResponse = await axios.post(`${WORKER_URL}/ingest`, {
-      repo_id: repo.id,
-      clone_url: cloneUrl
-    });
-    const taskId = workerResponse.data.task_id;
-
-    await pool.query(
-      'UPDATE repos SET status = $1, task_id = $2 WHERE id = $3',
-      ['queued', taskId, repo.id]
-    );
-
-    res.status(201).json({
-      repo: { id: repo.id, github_url: repo.github_url, status: 'queued' },
-      task_id: taskId
-    });
+    res.status(201).json({ repo, task_id: taskId });
 
   } catch (err) {
     next(err);
@@ -292,28 +305,18 @@ async function deleteRepo(req, res, next) {
 async function reindexRepo(req, res, next) {
   try {
     const { id } = req.params;
+    const userId = req.user.id;
+    await failStaleRepos(userId);
 
-    const result = await pool.query(
-      'SELECT clone_url FROM repos WHERE id = $1 AND user_id = $2',
-      [id, req.user.id]
-    );
-    if (!result.rows[0]) {
+    const claimed = await claimRepo(id, userId);
+    if (!claimed) {
+      if (await userOwnsRepo(id, userId)) {
+        return res.status(409).json({ error: 'Repo is already being processed' });
+      }
       return res.status(404).json({ error: 'Repo not found' });
     }
 
-    const { clone_url } = result.rows[0];
-    const workerResponse = await axios.post(
-      `${WORKER_URL}/ingest`,
-      { repo_id: id, clone_url }
-    );
-
-    const taskId = workerResponse.data.task_id;
-
-    await pool.query(
-      'UPDATE repos SET status = $1, task_id = $2 WHERE id = $3',
-      ['queued', taskId, id]
-    );
-
+    const taskId = await startIngest(id, claimed.clone_url);
     res.json({ task_id: taskId });
   } catch (err) {
     next(err);
