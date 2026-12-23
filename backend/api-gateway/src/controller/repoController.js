@@ -246,8 +246,28 @@ async function getFileContent(req, res, next) {
         `https://raw.githubusercontent.com/${owner}/${repoName}/${ref}/${encodedPath}`,
         { transformResponse: (data) => data }
       );
-
-    res.json({ content: response.data });
+    function notebookToText(data) {
+      const nb = typeof data === 'string' ? JSON.parse(data) : data;
+      const out = [];
+      (nb.cells || []).forEach((cell, idx) => {
+        let src = Array.isArray(cell.source) ? cell.source.join('') : (cell.source || '');
+        src = src.replace(/\n+$/, '');
+        if (cell.cell_type === 'code') out.push(`# %% [cell ${idx + 1}]`, src);
+        else if (cell.cell_type === 'markdown') out.push(`# %% [markdown] [cell ${idx + 1}]`, ...src.split('\n').map(l => '# ' + l));
+        else return;
+        out.push('');
+      });
+      return out.join('\n');
+    }
+    let content = response.data;
+    if (filePath.endsWith('.ipynb')) {
+      try {
+        content = notebookToText(response.data);
+      } catch (e) {
+        logger.warn('notebook_conversion_failed', { path: filePath, error: e.message });
+      }
+    }
+    res.json({ content });
   } catch (err) {
     if (err.response && err.response.status === 404) {
       return res.status(404).json({ error: 'File not found in repository at the indexed commit' });

@@ -33,7 +33,6 @@
             @if (saveStatus === 'error') {
               <span class="save-toast error">{{ saveError }}</span>
             }
-            <button class="btn btn-ghost" (click)="onCancel()">Cancel</button>
             <button class="btn btn-primary" [disabled]="saving" (click)="onSave()">
               @if (saving) {
                 <svg

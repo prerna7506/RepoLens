@@ -10,14 +10,12 @@ import time
 import git
 import psycopg2
 from psycopg2.extras import execute_values
-from tree_sitter import Language, Parser
-import tree_sitter_javascript as tsjavascript
-import tree_sitter_typescript as tstypescript
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.celery_app import celery_app
 from app.config import DATABASE_URL, REDIS_URL, REDIS_SSL_KWARGS
 from app.logger import logger
+from app.chunker import parse_file, notebook_to_text
 from celery.exceptions import SoftTimeLimitExceeded
 
 import redis as redis_client
@@ -72,8 +70,6 @@ def embed_texts_via_web(texts):
 
 
 # ── Tree-sitter languages ──────────────────────────────────
-JS_LANGUAGE = Language(tsjavascript.language(), "javascript")
-TS_LANGUAGE = Language(tstypescript.language_typescript(), "typescript")
 
 # ── Redis for embedding cache ──────────────────────────────
 redis = redis_client.Redis.from_url(
@@ -87,7 +83,7 @@ CACHE_TTL_SECONDS = 86400 * 7  # 7 days
 # ── File-type configuration ────────────────────────────────
 ALLOWED_EXTENSIONS = {
     ".ts": "typescript",
-    ".tsx": "typescript",
+    ".tsx": "tsx",
     ".js": "javascript",
     ".jsx": "javascript",
     ".mjs": "javascript",
@@ -112,12 +108,10 @@ ALLOWED_EXTENSIONS = {
     ".rs": "rust",
     ".sql": "sql",
     ".sh": "shell",
+    ".bash": "shell",
+    ".ipynb": "notebook",
     ".vue": "vue",
 }
-
-# Languages that have a Tree-sitter grammar wired up above — everything
-# else falls back to generic line-block chunking (chunk_generic()).
-AST_SUPPORTED_LANGUAGES = {"javascript", "typescript"}
 
 # Suffixes to always skip regardless of extension match (tests, minified,
 # lockfiles, sourcemaps — low value / noisy / huge).
@@ -146,139 +140,6 @@ def get_db():
 
 def sha256(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()
-
-
-def chunk_generic(code: str, max_lines: int = 150, overlap: int = 20):
-    """Fallback chunker for any language without a Tree-sitter grammar.
-    Splits the file into overlapping line-blocks so large files (e.g. long
-    HTML templates, big JSON configs) still fit within embedding/context
-    limits, while small files are stored as a single chunk."""
-    lines = code.split("\n")
-    chunks = []
-
-    if len(lines) <= max_lines:
-        if code.strip():
-            chunks.append({
-                "type": "block",
-                "name": "file",
-                "content": code,
-                "start_line": 1,
-                "end_line": len(lines),
-                "parent_id": None,
-            })
-        return chunks
-
-    step = max(max_lines - overlap, 1)
-    i = 0
-    while i < len(lines):
-        block_lines = lines[i:i + max_lines]
-        content = "\n".join(block_lines)
-        if content.strip():
-            chunks.append({
-                "type": "block",
-                "name": f"lines_{i + 1}-{min(i + max_lines, len(lines))}",
-                "content": content,
-                "start_line": i + 1,
-                "end_line": min(i + max_lines, len(lines)),
-                "parent_id": None,
-            })
-        i += step
-
-    return chunks
-
-
-def parse_ast(code: str, language: str):
-    """Extract chunks from code using Tree-sitter AST (JS/TS only)."""
-    parser = Parser()
-    if language == "typescript":
-        parser.set_language(TS_LANGUAGE)
-    else:
-        parser.set_language(JS_LANGUAGE)
-
-    tree = parser.parse(bytes(code, "utf8"))
-    chunks = []
-
-    def node_text(node):
-        return code[node.start_byte:node.end_byte]
-
-    def get_name(node):
-        for child in node.children:
-            if child.type in ("identifier", "property_identifier"):
-                return node_text(child)
-        return "anonymous"
-
-    def walk(node, parent_id=None):
-        chunk_type = None
-
-        if node.type in (
-            "function_declaration",
-            "function_expression",
-            "generator_function_declaration"
-        ):
-            chunk_type = "function"
-
-        elif node.type == "class_declaration":
-            chunk_type = "class"
-
-        elif node.type == "method_definition":
-            chunk_type = "method"
-
-        elif node.type == "import_statement":
-            chunk_type = "import"
-
-        elif node.type == "arrow_function":
-            parent = node.parent
-            if parent and parent.type == "variable_declarator":
-                chunk_type = "function"
-
-        elif node.type == "variable_declaration":
-            for child in node.children:
-                if child.type == "variable_declarator":
-                    for grandchild in child.children:
-                        if grandchild.type in (
-                            "function_expression",
-                            "arrow_function",
-                            "object_expression"
-                        ):
-                            chunk_type = "function"
-
-        if chunk_type:
-            content = node_text(node)
-            if len(content.strip()) > 30:
-                chunks.append({
-                    "type": chunk_type,
-                    "name": get_name(node),
-                    "content": content,
-                    "start_line": node.start_point[0] + 1,
-                    "end_line": node.end_point[0] + 1,
-                    "parent_id": parent_id
-                })
-
-        for child in node.children:
-            walk(child, parent_id)
-
-    walk(tree.root_node)
-
-    # Fallback: if no chunks found store whole file as one chunk
-    if not chunks and len(code.strip()) > 50:
-        chunks.append({
-            "type": "function",
-            "name": "module",
-            "content": code[:3000],
-            "start_line": 1,
-            "end_line": code.count('\n') + 1,
-            "parent_id": None
-        })
-
-    return chunks
-
-
-def parse_file(code: str, language: str):
-    """Dispatch to AST parsing for JS/TS, generic line-block chunking
-    for everything else."""
-    if language in AST_SUPPORTED_LANGUAGES:
-        return parse_ast(code, language)
-    return chunk_generic(code)
 
 
 def mark_repo_failed(repo_id: str):
@@ -327,7 +188,7 @@ def write_cache_for_finished_files(cur, db, file_ids):
         if payload and content_hash:
             try:
                 redis.setex(
-                    f"embed:cache:{content_hash}",
+                    f"embed:cache:v2:{content_hash}",
                     CACHE_TTL_SECONDS,
                     json.dumps(payload)
                 )
@@ -433,6 +294,16 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                     skipped_empty_or_unreadable += 1
                     continue
 
+                # Notebooks: drop outputs and turn cells into plain text
+                # (same conversion the API gateway uses for the code view).
+                if language == "notebook":
+                    try:
+                        content = notebook_to_text(content)
+                    except (json.JSONDecodeError, AttributeError, TypeError):
+                        logger.warning("notebook_invalid_skipped", path=rel_path)
+                        skipped_empty_or_unreadable += 1
+                        continue
+
                 if not content.strip():
                     skipped_empty_or_unreadable += 1
                     continue
@@ -480,7 +351,7 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                 # ── Cache hit: chunks + vectors already known, no embedding needed
                 cached = None
                 try:
-                    cached = redis.get(f"embed:cache:{content_hash}")
+                    cached = redis.get(f"embed:cache:v2:{content_hash}")
                 except Exception as cache_err:
                     logger.warning("cache_read_failed", error=str(cache_err))
 
