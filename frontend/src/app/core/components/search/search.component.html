@@ -46,7 +46,9 @@
         </svg>
       }
     </button>
-    <app-notification-bell />
+    @if (notifications.enabled()) {
+      <app-notification-bell />
+    }
     <!-- User Button with Flyout -->
     <div class="user-flyout-container">
       <button

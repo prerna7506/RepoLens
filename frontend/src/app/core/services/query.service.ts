@@ -75,7 +75,12 @@ export class QueryService {
   getAllHistory(): Observable<{ queries: QueryHistory[] }> {
     return this.http.get<{ queries: QueryHistory[] }>('/api/query/history');
   }
+
   getStats(): Observable<{ totalQueries: number }> {
     return this.http.get<{ totalQueries: number }>('/api/query/stats');
+  }
+
+  getUsageHistory(): Observable<{ days: { day: string; tokens: number }[] }> {
+    return this.http.get<{ days: { day: string; tokens: number }[] }>('/api/query/usage/history');
   }
 }

@@ -4,7 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { rateLimit } = require('../middleware/rateLimiter');
 const { tokenBudget } = require('../middleware/tokenBudget');
 const {
-  queryRepo, verifyAnswer, getHistory, getAllHistory, getQueryStats, getTokenUsage
+  queryRepo, verifyAnswer, getHistory, getAllHistory, getQueryStats, getTokenUsage, getUsageHistory
 } = require('../controller/queryController');
 
 const HOUR = 60 * 60;
@@ -16,5 +16,5 @@ router.get('/history', requireAuth, getAllHistory);
 router.get('/stats', requireAuth, getQueryStats);
 router.get('/usage', requireAuth, getTokenUsage);
 router.get('/:repo_id/history', requireAuth, getHistory);
-
+router.get('/usage/history', requireAuth, getUsageHistory);
 module.exports = router;

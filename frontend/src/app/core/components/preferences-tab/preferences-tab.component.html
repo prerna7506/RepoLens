@@ -1,0 +1,33 @@
+<div class="card">
+  <fieldset>
+    <legend>Theme</legend>
+    <p>System follows your computer's setting.</p>
+    <div class="options">
+      @for (t of themes; track t.id) {
+        <label [class.selected]="theme.preference() === t.id">
+          <input
+            type="radio"
+            name="theme"
+            [checked]="theme.preference() === t.id"
+            (change)="theme.preference.set(t.id)"
+          />
+          {{ t.label }}
+        </label>
+      }
+    </div>
+  </fieldset>
+
+  <label class="row">
+    <span>
+      <strong>Repository update notifications</strong>
+      <span class="hint">Show the bell and check GitHub for new commits.</span>
+    </span>
+    <input
+      type="checkbox"
+      role="switch"
+      [checked]="notifications.enabled()"
+      (change)="notifications.setEnabled($any($event.target).checked)"
+    />
+  </label>
+</div>
+<p class="note">Changes apply right away and are saved in this browser.</p>

@@ -1,0 +1,70 @@
+@if (error()) {
+  <p class="card" role="alert">
+    Could not load your usage. <button type="button" (click)="load()">Try again</button>
+  </p>
+} @else if (usage(); as u) {
+  <section class="card">
+    <h3>Today</h3>
+    <p class="total">
+      <strong>{{ u.used | number }}</strong> of {{ u.limit | number }} AI tokens
+    </p>
+    <div
+      class="track"
+      [class.full]="u.used >= u.limit"
+      role="progressbar"
+      aria-label="AI tokens used today"
+      aria-valuemin="0"
+      [attr.aria-valuemax]="u.limit"
+      [attr.aria-valuenow]="u.used"
+    >
+      <div class="fill" [style.width.%]="percent(u.used, u.limit)"></div>
+    </div>
+    <p class="note">
+      @if (u.used >= u.limit) {
+        You've reached today's limit.
+      }
+      Resets {{ u.resetsAt | date: 'EEE, HH:mm' }}. Questions and answer checks count towards this
+      limit.
+    </p>
+    @if (u.overview) {
+      <p class="note">
+        Repository overviews used {{ u.overview | number }} tokens. They don't count towards it.
+      </p>
+    }
+  </section>
+
+  <section class="card">
+    <h3>Last 7 days</h3>
+    <table>
+      <caption class="hidden">
+        AI tokens used per day
+      </caption>
+      <tbody>
+        @for (d of days(); track d.day) {
+          <tr>
+            <th scope="row">{{ d.day | date: 'EEE, MMM d' }}</th>
+            <td class="bar">
+              <div class="fill" [style.width.%]="percent(d.tokens, busiest())"></div>
+            </td>
+            <td class="value">{{ d.tokens | number }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="note">{{ questions() | number }} questions asked in total. Days are in UTC.</p>
+  </section>
+
+  <section class="card">
+    <h3>Limits</h3>
+    <dl>
+      @for (l of limits; track l.name) {
+        <div>
+          <dt>{{ l.name }}</dt>
+          <dd>{{ l.value }}</dd>
+        </div>
+      }
+    </dl>
+  </section>
+} @else {
+  <p class="card">Loading your usage…</p>
+}

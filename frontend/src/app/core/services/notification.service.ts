@@ -21,8 +21,18 @@ export interface UpdateDetails {
 export class NotificationService {
   readonly items = signal<RepoNotification[]>([]);
   readonly unread = computed(() => this.items().filter((n) => !n.read_at).length);
+  readonly enabled = signal(true);
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient) {
+    if (typeof localStorage !== 'undefined') {
+      this.enabled.set(localStorage.getItem('notifications') !== 'off');
+    }
+  }
+
+  setEnabled(on: boolean) {
+    this.enabled.set(on);
+    localStorage.setItem('notifications', on ? 'on' : 'off');
+  }
 
   refresh() {
     this.http.get<{ notifications: RepoNotification[] }>('/api/notifications').subscribe({
@@ -33,12 +43,15 @@ export class NotificationService {
 
   open(repoId: string): Observable<UpdateDetails> {
     this.items.update((list) =>
-      list.map((n) => (n.repo_id === repoId ? { ...n, read_at: n.read_at ?? 'now' } : n)));
+      list.map((n) => (n.repo_id === repoId ? { ...n, read_at: n.read_at ?? 'now' } : n)),
+    );
     return this.http.get<UpdateDetails>(`/api/notifications/${repoId}`);
   }
 
   dismiss(repoId: string): Observable<unknown> {
-    return this.http.post(`/api/notifications/${repoId}/dismiss`, {}).pipe(tap(() => this.remove(repoId)));
+    return this.http
+      .post(`/api/notifications/${repoId}/dismiss`, {})
+      .pipe(tap(() => this.remove(repoId)));
   }
 
   updateRepo(repoId: string): Observable<unknown> {

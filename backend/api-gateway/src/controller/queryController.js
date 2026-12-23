@@ -203,4 +203,24 @@ async function getTokenUsage(req, res, next) {
     }
 }
 
-module.exports = { queryRepo, verifyAnswer, getHistory, getAllHistory, getQueryStats, getTokenUsage };
+async function getUsageHistory(req, res, next) {
+    try {
+        const { rows } = await pool.query(
+            `SELECT to_char(d, 'YYYY-MM-DD') AS day, COALESCE(SUM(t.tokens), 0)::int AS tokens
+             FROM generate_series((now() AT TIME ZONE 'utc')::date - 6,
+                                  (now() AT TIME ZONE 'utc')::date, interval '1 day') AS d
+             LEFT JOIN token_usage t
+               ON t.day = d::date AND t.user_id = $1 AND t.source <> 'overview'
+             GROUP BY d
+             ORDER BY d`,
+            [req.user.id]
+        );
+        res.json({ days: rows });
+    } catch (err) {
+        next(err);
+    }
+}
+
+module.exports = {
+    queryRepo, verifyAnswer, getHistory, getAllHistory, getQueryStats, getTokenUsage, getUsageHistory
+};

@@ -4,14 +4,15 @@ import { FormsModule } from '@angular/forms';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { SearchComponent } from '../search/search.component';
 import { AuthService } from '../../services/auth.service';
-import { tap } from 'rxjs/internal/operators/tap';
+import { PreferencesTabComponent } from '../preferences-tab/preferences-tab.component';
+import { UsageTabComponent } from '../usage-tab/usage-tab.component';
 
-type SettingsTab = 'profile' | 'api-keys' | 'preferences' | 'usage';
+type SettingsTab = 'profile' | 'preferences' | 'usage';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, SidebarComponent, SearchComponent],
+  imports: [CommonModule, FormsModule, SidebarComponent, SearchComponent, PreferencesTabComponent, UsageTabComponent],
   templateUrl: './setting.component.html',
   styleUrl: './setting.component.css',
 })
@@ -42,7 +43,6 @@ export class SettingsComponent implements OnInit {
 
   tabs = [
     { id: 'profile' as SettingsTab, label: 'Profile', icon: 'user' },
-    { id: 'api-keys' as SettingsTab, label: 'API Keys', icon: 'key' },
     { id: 'preferences' as SettingsTab, label: 'Preferences', icon: 'sliders' },
     { id: 'usage' as SettingsTab, label: 'Usage & Limits', icon: 'bar-chart' },
   ];
@@ -65,6 +65,7 @@ export class SettingsComponent implements OnInit {
         this.profile.githubConnected = false;
         this.profile.githubHandle = '';
       }
+      this.cdr.markForCheck();
     });
   }
 

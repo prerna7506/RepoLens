@@ -4,6 +4,8 @@ import { AuthService } from '../../services/auth.service';
 import { CommonModule } from '@angular/common';
 import { UserFlyoutComponent } from '../user-flyout/user-flyout.component';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
+import { NotificationService } from '../../services/notification.service'
+
 @Component({
   selector: 'app-search',
   standalone: true,
@@ -14,6 +16,7 @@ import { NotificationBellComponent } from '../notification-bell/notification-bel
 export class SearchComponent {
   @Input() username = '';
   @Input() activeUsers: { userId: string; username: string; color?: string }[] = [];
+  notifications = inject(NotificationService);
   theme = inject(ThemeService);
   userFlyoutOpen = false;
 
