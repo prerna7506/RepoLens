@@ -159,8 +159,7 @@ export class RepositoryComponent implements OnInit, OnDestroy {
   }
 
   private applyFilter() {
-    let result = [...this.repos];
-
+    let result = this.repos.filter((r) => r.raw.status === 'completed');
     if (this.searchQuery) {
       result = result.filter(
         (r) =>
