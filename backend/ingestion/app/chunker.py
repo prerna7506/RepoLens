@@ -173,6 +173,7 @@ def parse_ast(code: str, language: str, top_level: bool = True):
     tree = _PARSERS[language].parse(src)
     lines = code.split("\n")
     chunks = []
+    import_lines = set()
 
     def kind_of(node):
         if not node.is_named:  # skip keyword tokens such as Ruby's `class`
@@ -211,6 +212,10 @@ def parse_ast(code: str, language: str, top_level: bool = True):
 
     def walk(node, owner=None):
         kind = kind_of(node)
+        # Imports nested in a function, try block, etc. stay part of the
+        # surrounding code instead of becoming separate chunks.
+        if kind == "import" and node.parent != tree.root_node:
+            kind = None
         child_owner = owner
         if kind:
             name = "import" if kind == "import" else _node_name(node, src)
@@ -227,6 +232,8 @@ def parse_ast(code: str, language: str, top_level: bool = True):
                 name = f"{owner}.{name}"
             span = outer(node)
             start, end = span.start_point[0] + 1, span.end_point[0] + 1
+            if span.end_point[1] == 0 and end > start:
+                end -= 1  # node ends at the newline, not on the next line
             if kind == "class":
                 member = first_member_line(node)
                 if member and member > start:
@@ -235,12 +242,24 @@ def parse_ast(code: str, language: str, top_level: bool = True):
             elif kind in ("function", "method"):
                 child_owner = None  # nested helpers are not methods
             text = "\n".join(lines[start - 1:end])
-            if kind in ("import", "class") or len(text.strip()) > 30:
+            if kind == "import":
+                import_lines.update(range(start, end + 1))
+            elif kind == "class" or len(text.strip()) > 30:
                 chunks.extend(_spans(lines, start, end, kind, name))
         for child in node.children:
             walk(child, child_owner)
 
     walk(tree.root_node)
+
+    # One chunk per block of imports; blank lines do not break a block.
+    block = []
+    for ln in sorted(import_lines):
+        if block and any(lines[i - 1].strip() for i in range(block[-1] + 1, ln)):
+            chunks.extend(_spans(lines, block[0], block[-1], "import", "imports"))
+            block = []
+        block.append(ln)
+    if block:
+        chunks.extend(_spans(lines, block[0], block[-1], "import", "imports"))
 
     # Keep code that lives outside any function/class (Express route
     # registrations, script bodies, config objects) as "module" chunks.
@@ -315,7 +334,9 @@ def notebook_to_text(raw: str) -> str:
 def chunk_notebook(text: str):
     """`text` is already the output of notebook_to_text()."""
     lines = text.split("\n")
-    chunks = [c for c in parse_ast(text, "python", top_level=False)]
+    # Imports are already inside their cell's chunk.
+    chunks = [c for c in parse_ast(text, "python", top_level=False) if c["type"] != "import"]
+    covered = {ln for c in chunks for ln in range(c["start_line"], c["end_line"] + 1)}
     marks = [i for i, line in enumerate(lines) if line.startswith("# %% ")]
     for a, b in zip(marks, marks[1:] + [len(lines)]):
         header = lines[a]
@@ -326,6 +347,8 @@ def chunk_notebook(text: str):
             first = next((l.lstrip("# ").strip() for l in lines[a + 1:b] if l.lstrip("# ").strip()), "")
             kind, name = "section", (first[:80] or f"cell {cell_no}")
         else:
+            if not any(lines[i].strip() and i + 1 not in covered for i in range(a + 1, b)):
+                continue
             kind, name = "cell", f"cell {cell_no}"
         chunks.extend(_spans(lines, a + 1, b, kind, name))
     chunks.sort(key=lambda c: (c["start_line"], c["end_line"]))

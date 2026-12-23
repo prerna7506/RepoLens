@@ -188,7 +188,7 @@ def write_cache_for_finished_files(cur, db, file_ids):
         if payload and content_hash:
             try:
                 redis.setex(
-                    f"embed:cache:v2:{content_hash}",
+                    f"embed:cache:v3:{content_hash}",
                     CACHE_TTL_SECONDS,
                     json.dumps(payload)
                 )
@@ -351,7 +351,7 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                 # ── Cache hit: chunks + vectors already known, no embedding needed
                 cached = None
                 try:
-                    cached = redis.get(f"embed:cache:v2:{content_hash}")
+                    cached = redis.get(f"embed:cache:v3:{content_hash}")
                 except Exception as cache_err:
                     logger.warning("cache_read_failed", error=str(cache_err))
 
