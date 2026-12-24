@@ -283,6 +283,8 @@ def ingest_repo(self, repo_id: str, github_url: str, changed_files: list = None)
                     continue
 
                 filepath = os.path.join(root, filename)
+                if os.path.islink(filepath):
+                    continue
                 rel_path = os.path.relpath(filepath, tmp_dir).replace("\\", "/")
 
                 if is_delta and rel_path not in changed_files:
