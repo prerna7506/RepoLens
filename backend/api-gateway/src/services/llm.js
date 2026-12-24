@@ -48,4 +48,40 @@ async function askForJson({ userId, source, model, system, prompt, name, schema 
   return JSON.parse(choice.message.content);
 }
 
-module.exports = { askForJson };
+async function streamText({ userId, source, model, system, prompt, onText }) {
+  let text = '';
+  let tokens = 0;
+  let cutOff = false;
+  try {
+    const stream = await getClient().chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.1,
+      max_tokens: 2000,
+      stream: true,
+      stream_options: { include_usage: true }
+    });
+    for await (const part of stream) {
+      const choice = part.choices?.[0];
+      tokens = part.usage?.total_tokens ?? part.x_groq?.usage?.total_tokens ?? tokens;
+      if (choice?.finish_reason === 'length') cutOff = true;
+      if (choice?.delta?.content) {
+        text += choice.delta.content;
+        onText(text);
+      }
+    }
+  } catch (err) {
+    if (err.status !== 429) throw err;
+    logger.warn('groq_rate_limited', { source, error: err.message });
+    throw httpError(503, 'The AI service is busy. Please try again in a minute.');
+  } finally {
+    if (!tokens && text) tokens = Math.ceil((system.length + prompt.length + text.length) / 4);
+    await addUsage(userId, source, tokens);
+  }
+  return { text, cutOff };
+}
+
+module.exports = { askForJson, streamText };

@@ -13,6 +13,7 @@ import { DatePipe, DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { Subscription } from 'rxjs';
 import { QueryService, Citation, TokenUsage, Verification } from '../../services/query.service';
 import { SocketService } from '../../services/socket.service';
 import { RepoService, Repo } from '../../services/repo.service';
@@ -88,6 +89,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   @ViewChild('codeScroll') codeScrollRef?: ElementRef<HTMLDivElement>;
   @ViewChild('resizer') resizerRef!: ElementRef<HTMLDivElement>;
   private isResizing = false;
+  private answer?: Subscription;
 
   constructor(
     private route: ActivatedRoute,
@@ -201,45 +203,65 @@ export class ChatComponent implements OnInit, OnDestroy {
   ask() {
     if (!this.question.trim() || this.isLoading) return;
 
-    const userMessage = this.question.trim();
+    const question = this.question.trim();
+    const previousIds = this.messages.flatMap((m) => (m.role === 'assistant' && m.id ? [m.id] : []));
+    const reply: Message = { role: 'assistant', content: '', loading: true };
     this.question = '';
     this.isLoading = true;
-
-    this.messages.push({ role: 'user', content: userMessage });
-    this.messages.push({ role: 'assistant', content: '', loading: true });
+    this.messages.push({ role: 'user', content: question }, reply);
     this.cdr.detectChanges();
     this.scrollToBottom();
 
-    this.queryService.ask(userMessage, this.repoId).subscribe({
-      next: (res) => {
-        this.messages[this.messages.length - 1] = {
-          role: 'assistant',
-          id: res.id,
-          content: res.answer,
-          citations: res.citations,
-          loading: false,
-        };
-        this.isLoading = false;
-        this.loadUsage();
-        this.scrollToBottom();
-        this.cdr.detectChanges();
-        this.socketService.emitNewQuery({
-          question: userMessage,
-          answer: res.answer,
-          citations: res.citations,
-        });
+    this.answer = this.queryService.ask(question, this.repoId, previousIds.slice(-3)).subscribe({
+      next: ({ text, done, error }) => {
+        if (text) this.showMore(reply, text);
+        if (error) this.failReply(reply, error);
+        if (done) {
+          reply.id = done.id;
+          reply.content = done.answer;
+          reply.citations = done.citations;
+          this.finishReply(reply);
+          this.socketService.emitNewQuery({
+            question,
+            answer: done.answer,
+            citations: done.citations,
+          });
+        }
       },
-      error: (err) => {
-        this.messages[this.messages.length - 1] = {
-          role: 'assistant',
-          content: err.error?.error || 'Something went wrong. Please try again.',
-          loading: false,
-        };
-        this.isLoading = false;
-        this.scrollToBottom();
-        this.cdr.detectChanges();
+      error: (err) =>
+        this.failReply(reply, err.error?.error || 'Something went wrong. Please try again.'),
+      complete: () => {
+        if (this.isLoading) this.failReply(reply, 'The answer stopped early. Please try again.');
       },
     });
+  }
+
+  private showMore(reply: Message, text: string) {
+    const follow = this.isAtBottom();
+    reply.loading = false;
+    reply.content += text;
+    this.cdr.detectChanges();
+    if (follow) this.scrollToBottom(0);
+  }
+
+  private failReply(reply: Message, error: string) {
+    reply.content = reply.content ? `${reply.content}\n\n**${error}**` : error;
+    this.finishReply(reply);
+  }
+
+  private finishReply(reply: Message) {
+    const follow = this.isAtBottom();
+    reply.loading = false;
+    this.isLoading = false;
+    this.loadUsage();
+    this.cdr.detectChanges();
+    if (follow) this.scrollToBottom();
+  }
+
+  // Don't pull the page down if the user scrolled up to read
+  private isAtBottom(): boolean {
+    const el = document.getElementById('chat-messages');
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   }
 
   askSuggestion(question: string) {
@@ -296,12 +318,12 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.router.navigate(['/dashboard']);
   }
 
-  scrollToBottom() {
+  scrollToBottom(delay = 100) {
     if (!isPlatformBrowser(this.platformId)) return;
     setTimeout(() => {
       const el = document.getElementById('chat-messages');
       if (el) el.scrollTop = el.scrollHeight;
-    }, 100);
+    }, delay);
   }
 
   toggleDrawer(drawer: 'files' | 'history') {
@@ -457,6 +479,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.answer?.unsubscribe();
     this.socketService.disconnect();
   }
 }

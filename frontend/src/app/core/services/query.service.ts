@@ -1,7 +1,12 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { timeout } from 'rxjs/operators';
+import {
+  HttpClient,
+  HttpDownloadProgressEvent,
+  HttpErrorResponse,
+  HttpEventType,
+} from '@angular/common/http';
+import { Observable, throwError } from 'rxjs';
+import { catchError, concatMap, timeout } from 'rxjs/operators';
 
 export interface Citation {
   file: string;
@@ -38,17 +43,50 @@ export interface QueryHistory {
   created_at: string;
 }
 
+export interface AnswerEvent {
+  text?: string;
+  done?: QueryResponse;
+  error?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class QueryService {
   constructor(private http: HttpClient) {}
 
-  ask(question: string, repoId: string): Observable<QueryResponse> {
-    return this.http.post<QueryResponse>('/api/query', {
-      question,
-      repo_id: repoId
-    }).pipe(
-      timeout(300000) 
-    );
+  ask(question: string, repoId: string, previousIds: string[]): Observable<AnswerEvent> {
+    let read = 0;
+    return this.http
+      .post(
+        '/api/query',
+        { question, repo_id: repoId, previous_ids: previousIds },
+        { observe: 'events', reportProgress: true, responseType: 'text' },
+      )
+      .pipe(
+        timeout(300000),
+        concatMap((event) => {
+          let received = '';
+          if (event.type === HttpEventType.DownloadProgress) {
+            received = (event as HttpDownloadProgressEvent).partialText ?? '';
+          } else if (event.type === HttpEventType.Response) {
+            received = event.body ?? '';
+          }
+          const end = received.lastIndexOf('\n') + 1; // the last line may be incomplete
+          if (end <= read) return [];
+          const lines = received.slice(read, end).trim().split('\n');
+          read = end;
+          return lines.map((line) => JSON.parse(line) as AnswerEvent);
+        }),
+        catchError((err) => throwError(() => this.withJsonError(err))),
+      );
+  }
+
+  private withJsonError(err: unknown) {
+    if (!(err instanceof HttpErrorResponse) || typeof err.error !== 'string') return err;
+    try {
+      return { status: err.status, error: JSON.parse(err.error) };
+    } catch {
+      return err;
+    }
   }
 
   verify(queryId: string): Observable<Verification> {
@@ -60,18 +98,15 @@ export class QueryService {
   }
 
   getHistory(repoId: string): Observable<{ queries: QueryHistory[] }> {
-    return this.http.get<{ queries: QueryHistory[] }>(
-      `/api/query/${repoId}/history`
-    );
+    return this.http.get<{ queries: QueryHistory[] }>(`/api/query/${repoId}/history`);
   }
 
   getFileContent(repoId: string, path: string): Observable<{ content: string }> {
-    return this.http.get<{ content: string }>(
-      `/api/repos/${repoId}/files/content`,
-      { params: { path } }
-    );
+    return this.http.get<{ content: string }>(`/api/repos/${repoId}/files/content`, {
+      params: { path },
+    });
   }
-  
+
   getAllHistory(): Observable<{ queries: QueryHistory[] }> {
     return this.http.get<{ queries: QueryHistory[] }>('/api/query/history');
   }
