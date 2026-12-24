@@ -1,37 +1,46 @@
-import { Component, OnInit, Inject, PLATFORM_ID, AfterViewInit, ElementRef, ViewChild } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { Router } from '@angular/router';
-import { AuthService } from '../../services/auth.service';
+import { Router, RouterLink } from '@angular/router';
+import { AuthService, RepoAccess } from '../../services/auth.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [],
+  imports: [RouterLink],
   templateUrl: './login.component.html',
-  styleUrl: './login.component.css'
+  styleUrl: './login.component.css',
 })
-export class LoginComponent implements OnInit{
-  isCallback = false;
+export class LoginComponent implements OnInit {
+  readonly auth = inject(AuthService);
+  private router = inject(Router);
+  private platformId = inject(PLATFORM_ID);
 
-  @ViewChild('networkCanvas') networkCanvas!: ElementRef<HTMLCanvasElement>;
-
-  constructor(
-    public auth: AuthService,
-    private router: Router,
-    @Inject(PLATFORM_ID) private platformId: Object
-  ) {}
+  readonly signingIn = signal(false);
+  readonly access = signal<RepoAccess>('public');
+  readonly error = signal<'cancelled' | 'failed' | null>(null);
 
   ngOnInit() {
     if (!isPlatformBrowser(this.platformId)) return;
 
-    const fragment = window.location.hash.replace('#', '');
-    const params = new URLSearchParams(fragment);
-    const accessToken = params.get('access_token');
+    this.access.set(this.auth.lastAccess());
+
+    const accessToken = new URLSearchParams(window.location.hash.slice(1)).get('access_token');
+    const error = new URLSearchParams(window.location.search).get('error');
 
     if (accessToken) {
-      this.isCallback = true;
       this.auth.setAccessToken(accessToken);
-      this.router.navigate(['/dashboard'], { replaceUrl: true });
+      this.leave(false);
+    } else if (error && this.auth.isAuthenticated()) {
+      // They were already signed in and only changing private access
+      this.leave(true);
+    } else if (error) {
+      this.auth.finishGithubVisit(true);
+      this.error.set(error === 'cancelled' ? 'cancelled' : 'failed');
     }
+  }
+
+  private leave(cancelled: boolean) {
+    this.signingIn.set(true);
+    this.router.navigate([this.auth.finishGithubVisit(cancelled)], { replaceUrl: true });
   }
 }

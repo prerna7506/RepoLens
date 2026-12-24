@@ -83,4 +83,4 @@ async function checkReposByUrl(cloneUrl) {
   for (const repo of rows) await checkRepo(repo);
 }
 
-module.exports = { checkUserRepos, checkReposByUrl, compareCommits };
+module.exports = { checkUserRepos, checkReposByUrl, compareCommits, github, repoPath };

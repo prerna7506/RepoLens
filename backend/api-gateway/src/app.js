@@ -15,6 +15,7 @@ const queryRoutes = require('./routes/query');
 const webhookRoutes = require('./routes/webhooks');
 const notificationRoutes = require('./routes/notifications');
 const pool = require('./db/db_connection.js'); 
+const { USER_FIELDS } = require('./services/githubAccess');
 const app = express();
 
 app.use('/webhooks', webhookRoutes);
@@ -41,7 +42,7 @@ app.use('/api/query', queryRoutes);
 app.get('/api/me', requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
-      'SELECT id, username, name, email, avatar_url, github_id FROM users WHERE id = $1',
+      `SELECT ${USER_FIELDS} FROM users WHERE id = $1`,
       [req.user.id]  
     );
     const user = result.rows[0];

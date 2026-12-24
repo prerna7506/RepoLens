@@ -2,6 +2,7 @@ const axios = require('axios');
 const pool = require('../db/db_connection');
 const { logger } = require('../utils/logger');
 const { decryptToken } = require('../utils/tokenCrypto');
+const { findRepo } = require('../services/githubAccess');
 const WORKER_URL = process.env.WORKER_URL || 'http://localhost:8000';
 const STALE_MINUTES = parseInt(process.env.INGEST_STALE_MINUTES || '45', 10);
 const IN_PROGRESS_STATUSES = ['pending', 'queued', 'cloning', 'parsing', 'embedding'];
@@ -58,6 +59,16 @@ async function startIngest(repoId, cloneUrl) {
   return taskId;
 }
 
+async function checkVisible(githubUrl, userId, res) {
+  const { rows } = await pool.query('SELECT github_token_enc FROM users WHERE id = $1', [userId]);
+  const { found, isPrivate } = await findRepo(githubUrl, rows[0]?.github_token_enc);
+  if (found === false) {
+    res.status(404).json({ error: 'RepoLens can’t see this repository', code: 'REPO_NOT_VISIBLE' });
+    return null;
+  }
+  return { isPrivate };
+}
+
 async function createRepo(req, res, next) {
   try {
     const { github_url } = req.body;
@@ -88,14 +99,17 @@ async function createRepo(req, res, next) {
 
 
       if (status === 'failed') {
+        const visible = await checkVisible(github_url, userId, res);
+        if (!visible) return;
         const claimed = await claimRepo(id, userId);
         if (!claimed) {
           return res.status(409).json({ error: 'Repo is already being processed' });
         }
         const taskId = await startIngest(id, claimed.clone_url);
         const result = await pool.query(
-          'SELECT id, github_url, status, task_id FROM repos WHERE id = $1',
-          [id]
+          `UPDATE repos SET is_private = COALESCE($2, is_private) WHERE id = $1
+          RETURNING id, github_url, status, task_id, is_private`,
+          [id, visible.isPrivate]
         );
         return res.status(200).json({
           repo: result.rows[0],
@@ -117,11 +131,14 @@ async function createRepo(req, res, next) {
       });
     }
 
+    const visible = await checkVisible(github_url, userId, res);
+    if (!visible) return;
+
     const result = await pool.query(
-      `INSERT INTO repos (user_id, github_url, clone_url, status)
-       VALUES ($1, $2, $3, 'queued')
-       RETURNING id, github_url, status`,
-      [userId, github_url, cloneUrl]
+      `INSERT INTO repos (user_id, github_url, clone_url, status, is_private)
+       VALUES ($1, $2, $3, 'queued', $4)
+       RETURNING id, github_url, status, is_private`,
+      [userId, github_url, cloneUrl, visible.isPrivate]
     );
     const repo = result.rows[0];
     const taskId = await startIngest(repo.id, cloneUrl);
@@ -137,8 +154,8 @@ async function listRepos(req, res, next) {
   try {
     await failStaleRepos(req.user.id);
     const result = await pool.query(
-      `SELECT r.id, r.github_url, r.status, r.task_id, r.created_at, r.updated_at,
-              r.last_indexed_commit, COUNT(f.id) as file_count
+      `SELECT r.id, r.github_url, r.status, r.task_id, r.created_at, r.updated_at, 
+      r.last_indexed_commit, r.is_private, COUNT(f.id) as file_count
        FROM repos r
        LEFT JOIN files f ON f.repo_id = r.id
        WHERE r.user_id = $1
@@ -158,7 +175,7 @@ async function getRepo(req, res, next) {
     await failStaleRepos(req.user.id);
     const result = await pool.query(
       `SELECT r.id, r.github_url, r.status, r.created_at, r.updated_at,
-              r.last_indexed_commit, COUNT(f.id) as file_count
+              r.last_indexed_commit, r.is_private, COUNT(f.id) as file_count
        FROM repos r
        LEFT JOIN files f ON f.repo_id = r.id
        WHERE r.id = $1 AND r.user_id = $2
