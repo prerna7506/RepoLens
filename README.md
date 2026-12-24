@@ -7,10 +7,11 @@ RepoLens clones a repository, splits it into functions and classes, and indexes 
 ## Features
 
 **Understand a codebase**
-- **Chat with a repository**: answers come with clickable file and line references
+- **Chat with a repository**: answers appear as they are written, with clickable file and line references
+- **Follow-up questions**: ask "explain that more" and RepoLens uses your last three questions to understand what you mean
 - **Automatic overview**: an AI agent explores each new repository and writes a cited summary, tech stack, architecture, main flows and a guided tour of the files to read first
 - **Code explorer**: browse the file tree with syntax highlighting, including Jupyter notebooks
-- **Public and private repositories**, using your GitHub sign-in
+- **Public repositories, and private ones if you allow it**, using your GitHub sign-in
 
 **Trust the answers**
 - **Citation check**: references to code the AI was never shown are marked "not verified"
@@ -18,6 +19,7 @@ RepoLens clones a repository, splits it into functions and classes, and indexes 
 
 **Stay up to date, and in control**
 - **Update notifications**: see new commits and changed files, then re-index when you choose
+- **Size check**: very large repositories are refused before indexing starts, with a clear message
 - **Usage page**: today's AI tokens, the last 7 days and your limits
 - **Search history**, light and dark themes, and notification settings
 
@@ -25,13 +27,14 @@ RepoLens clones a repository, splits it into functions and classes, and indexes 
 
 <img width="834" height="425" alt="image" src="https://github.com/user-attachments/assets/ef5c2013-29fc-499c-81f7-9b161f7d5fbd" />
 
-1. **Index.** The worker clones the repository and splits it into chunks. Tree-sitter finds functions, classes and methods in JavaScript, TypeScript, Python, Java, Go, Ruby, PHP, C, C++, Rust and Bash. Markdown is split by section and notebooks by cell. Other supported files, such as HTML, CSS, JSON, YAML, SQL and Vue, are split into blocks of lines.
-2. **Embed.** Each chunk is embedded on the worker with `BAAI/bge-small-en-v1.5`. Results are cached in Redis, so unchanged files are not embedded again.
-3. **Search.** A question runs two searches: by meaning (pgvector) and by keyword (Postgres full-text search). Reciprocal Rank Fusion merges the results.
-4. **Answer.** The best chunks, up to about 3,000 tokens, go to `openai/gpt-oss-120b` on Groq, which replies with an answer and citations as JSON.
-5. **Check.** Every citation is compared with the code that was sent. **Verify answer** then checks the claims themselves, when you ask for it.
+1. **Check.** The API asks GitHub for the file list and refuses repositories that are too large.
+2. **Index.** The worker clones the repository and splits it into chunks. Tree-sitter finds functions, classes and methods in JavaScript, TypeScript, Python, Java, Go, Ruby, PHP, C, C++, Rust and Bash. Markdown is split by section and notebooks by cell. Other supported files, such as HTML, CSS, JSON, YAML, SQL and Vue, are split into blocks of lines.
+3. **Embed.** Each chunk is embedded on the worker with `BAAI/bge-small-en-v1.5`. Results are cached in Redis, so unchanged files are not embedded again.
+4. **Search.** A follow-up is first rewritten by a small AI model so it makes sense on its own. The question then runs two searches: by meaning (pgvector) and by keyword (Postgres full-text search). Reciprocal Rank Fusion merges the results.
+5. **Answer.** The best chunks, up to about 3,000 tokens, go to `openai/gpt-oss-120b` on Groq. The answer is streamed to the page as it is written, followed by its citations.
+6. **Verify.** Every citation is compared with the code that was sent. **Verify answer** then checks the claims themselves, when you ask for it.
 
-Lockfiles, minified files, common JavaScript and TypeScript test files, and files over about 2 MB are skipped.
+Lockfiles, minified files, symbolic links, common JavaScript and TypeScript test files, and files over about 2 MB are skipped.
 
 ## Tech stack
 
@@ -85,6 +88,8 @@ Optional:
 |---|---|---|
 | `DAILY_TOKEN_LIMIT` | `50000` | AI tokens each user can spend per day on questions and answer checks |
 | `UPDATE_CHECK_MINUTES` | `15` | How often each repository is checked for new commits |
+| `MAX_CODE_FILES` | `3000` | Most code files a repository can have |
+| `MAX_REPO_MB` | `300` | Largest total file size of a repository, in MB |
 | `VERIFY_MODEL` | `openai/gpt-oss-20b` | Model behind **Verify answer** |
 | `GITHUB_WEBHOOK_SECRET` | none | Needed only for webhooks. Without it, all webhooks are refused |
 
@@ -150,8 +155,9 @@ Open http://localhost:4200, sign in with GitHub and add a repository. The embedd
 | Answer checks | 20 an hour |
 | Adding or re-indexing repositories | 10 an hour |
 | Requested overviews | 5 a day |
+| Size of a repository | 3,000 code files and 300 MB |
 
-Overview tokens are recorded and shown, but don't count towards the daily token limit.
+A follow-up question uses more tokens than a first question, because it makes one extra AI call. Overview tokens are recorded and shown, but don't count towards the daily token limit.
 
 ## API
 
@@ -162,12 +168,13 @@ Every `/api` route needs an `Authorization: Bearer <access token>` header.
 
 | Method | Path | What it does |
 |---|---|---|
-| `GET` | `/auth/github` | Start signing in with GitHub |
+| `GET` | `/auth/github?access=` | Start signing in with GitHub (`public` or `private`) |
 | `GET` | `/auth/github/callback` | Finish signing in |
 | `POST` | `/auth/refresh` | Get a new access token |
 | `POST` | `/auth/logout` | Sign out |
 | `GET` | `/api/me` | Your profile |
 | `PUT` | `/api/users/profile` | Update your profile |
+| `DELETE` | `/api/users/private-access?deleteRepos=` | Turn off private access, and delete private repositories if `true` |
 | `GET` | `/api/repos` | Your repositories |
 | `POST` | `/api/repos` | Add and index a repository |
 | `GET` | `/api/repos/:id` | One repository and its status |
@@ -178,7 +185,7 @@ Every `/api` route needs an `Authorization: Bearer <access token>` header.
 | `GET` | `/api/repos/:id/overview` | The overview and its progress |
 | `POST` | `/api/repos/:id/overview` | Write or rewrite the overview |
 | `GET` | `/api/repos/tasks/:taskId` | Indexing task status |
-| `POST` | `/api/query` | Ask a question (`repo_id`, `question`) |
+| `POST` | `/api/query` | Ask a question (`repo_id`, `question`, optional `previous_ids`). The answer is streamed |
 | `POST` | `/api/query/:id/verify` | Check a saved answer |
 | `GET` | `/api/query/history` | Questions across all repositories |
 | `GET` | `/api/query/:repo_id/history` | Questions for one repository |
@@ -189,7 +196,9 @@ Every `/api` route needs an `Authorization: Bearer <access token>` header.
 | `GET` | `/api/notifications/:repoId` | What changed (marks it as read) |
 | `POST` | `/api/notifications/:repoId/dismiss` | Dismiss a notification |
 | `POST` | `/webhooks/github` | GitHub push webhook (optional) |
-| `GET` | `/health` | Status of Postgres, Redis and the worker |
+| `GET` | `/health` | Health check |
+
+`POST /api/query` replies with one JSON object per line: `{"text": "..."}` many times, then `{"done": {"id", "answer", "citations"}}`, or `{"error": "..."}` if the answer stops early.
 
 </details>
 
@@ -208,7 +217,18 @@ RepoLens/
 ## Deployment
 
 - **Frontend:** `.github/workflows/deploy-frontend.yml` builds and deploys to Vercel when `frontend/` changes on `main`. `vercel.json` sends `/api` and `/auth` requests to the hosted API, so change the address there if you host your own.
-- **Backend:** `backend/api-gateway` and `backend/ingestion` each have a `DockerFile`. The worker image downloads the embedding model while it builds, and runs the API and the queue in one container.
+- **Backend:** `backend/api-gateway` and `backend/ingestion` each have a `DockerFile`, and run as two separate services on Render. The worker image downloads the embedding model while it builds, and runs the API and the queue in one container.
+- **Settings for the live site:** set these on the API gateway. The first two must use the address of your **frontend**, because the sign-in cookies belong to it.
+
+  | Variable | Value |
+  |---|---|
+  | `FRONTEND_URL` | `https://<your frontend>`, without a `/` at the end |
+  | `GITHUB_CALLBACK_URL` | `https://<your frontend>/auth/github/callback`, the same as in your GitHub OAuth app |
+  | `WORKER_URL` | `https://<your worker>` |
+  | `NODE_ENV` | `production`, so cookies are only sent over HTTPS |
+
+- `frontend/src/app/core/services/socket.service.ts` also contains the address of the hosted API. Change it if you host your own.
+- On a free Render plan the worker sleeps when it isn't used. The first question after that can take a minute or more, and the API keeps trying for up to 90 seconds.
 - Run new migrations **before** deploying code that needs them.
 - For faster update notifications, add a webhook to your GitHub repository: `https://<your API>/webhooks/github`, content type `application/json`, push events only, with the same secret as `GITHUB_WEBHOOK_SECRET`.
 
@@ -216,10 +236,10 @@ RepoLens/
 
 - Access tokens last 15 minutes. Refresh tokens last 7 days in an `httpOnly` cookie.
 - GitHub tokens are encrypted with AES-256-GCM before they are saved.
-- Signing in asks GitHub for the `repo` scope, which is needed to read private repositories. GitHub's scope also includes write access, but RepoLens only reads.
+- Private repositories are optional. RepoLens asks GitHub for the `repo` scope only when you allow private access, at sign-in or later. GitHub's scope also includes write access, but RepoLens only reads. You can turn it off in **Settings › GitHub access**.
 - Code from your repositories is sent to Groq to answer questions and write overviews. Keep that in mind for private code.
 
-## Screenshots:
+## Screenshots
 
 <img width="1162" height="779" alt="image" src="https://github.com/user-attachments/assets/d0fd652f-eca0-41bc-80ee-8e1244a4d001" />
 <img width="1439" height="774" alt="image" src="https://github.com/user-attachments/assets/6d15d945-8c98-42aa-a429-566276c3d0e7" />
