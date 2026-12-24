@@ -73,14 +73,12 @@ def get_task_status(task_id: str):
 class IngestRequest(BaseModel):
     repo_id: str
     clone_url: str
-    changed_files: list = None
-
 
 @app.post("/ingest")
 def start_ingest(req: IngestRequest):
     task = celery_app.send_task(
         "ingest_repo",
-        args=[req.repo_id,req.clone_url,req.changed_files],
+        args=[req.repo_id, req.clone_url],
     )
     return {"task_id": task.id}
 

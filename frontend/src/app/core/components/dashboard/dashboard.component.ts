@@ -178,9 +178,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   reindex(repoId: string) {
+    this.clearAddMessages();
     this.http.post(`/api/repos/${repoId}/reindex`, {}).subscribe({
       next: () => this.loadRepos(),
-      error: (err) => console.error('Re-index failed:', err),
+      error: (err) => {
+        this.showConnectSection.set(true);
+        this.addError.set(err.error?.error || 'Could not re-index this repository.');
+      },
     });
   }
 

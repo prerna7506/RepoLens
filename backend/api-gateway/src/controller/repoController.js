@@ -3,6 +3,8 @@ const pool = require('../db/db_connection');
 const { logger } = require('../utils/logger');
 const { decryptToken } = require('../utils/tokenCrypto');
 const { findRepo } = require('../services/githubAccess');
+const { findSizeProblem } = require('../services/repoSize');
+
 const WORKER_URL = process.env.WORKER_URL || 'http://localhost:8000';
 const STALE_MINUTES = parseInt(process.env.INGEST_STALE_MINUTES || '45', 10);
 const IN_PROGRESS_STATUSES = ['pending', 'queued', 'cloning', 'parsing', 'embedding'];
@@ -64,6 +66,11 @@ async function checkVisible(githubUrl, userId, res) {
   const { found, isPrivate } = await findRepo(githubUrl, rows[0]?.github_token_enc);
   if (found === false) {
     res.status(404).json({ error: 'RepoLens can’t see this repository', code: 'REPO_NOT_VISIBLE' });
+    return null;
+  }
+  const problem = await findSizeProblem(githubUrl, rows[0]?.github_token_enc);
+  if (problem) {
+    res.status(422).json({ error: problem, code: 'REPO_TOO_LARGE' });
     return null;
   }
   return { isPrivate };
@@ -325,13 +332,19 @@ async function reindexRepo(req, res, next) {
     const userId = req.user.id;
     await failStaleRepos(userId);
 
+    const { rows } = await pool.query(
+      `SELECT r.github_url, u.github_token_enc
+       FROM repos r JOIN users u ON u.id = r.user_id
+       WHERE r.id = $1 AND r.user_id = $2`,
+      [id, userId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Repo not found' });
+
+    const problem = await findSizeProblem(rows[0].github_url, rows[0].github_token_enc);
+    if (problem) return res.status(422).json({ error: problem, code: 'REPO_TOO_LARGE' });
+
     const claimed = await claimRepo(id, userId);
-    if (!claimed) {
-      if (await userOwnsRepo(id, userId)) {
-        return res.status(409).json({ error: 'Repo is already being processed' });
-      }
-      return res.status(404).json({ error: 'Repo not found' });
-    }
+    if (!claimed) return res.status(409).json({ error: 'Repo is already being processed' });
 
     const taskId = await startIngest(id, claimed.clone_url);
     res.json({ task_id: taskId });
