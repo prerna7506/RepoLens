@@ -80,7 +80,7 @@
       </section>
 
       <!-- Connect New Repository (Inline) -->
-      @if (showConnectSection) {
+      @if (showConnectSection()) {
         <section class="connect-section">
           <h2>Connect New Repository</h2>
           <div class="connect-form">
@@ -105,8 +105,8 @@
                 placeholder="https://github.com/username/repository"
               />
             </div>
-            <button class="btn-index" (click)="addRepo()" [disabled]="isAdding">
-              @if (isAdding) {
+            <button class="btn-index" (click)="addRepo()" [disabled]="isAdding()">
+              @if (isAdding()) {
                 Indexing...
               } @else {
                 Index Now
@@ -266,11 +266,10 @@
                       <path d="M9 18c-4.51 2-5-2-7-2" />
                     </svg>
                   </div>
-                  <span class="repo-name">
-                    @if (repo.is_private) {
-                      <span class="private-label">Private</span>
-                    }
-                  </span>
+                  <span class="repo-name">{{ getRepoName(repo.github_url) }}</span>
+                  @if (repo.is_private) {
+                    <span class="private-label">Private</span>
+                  }
                 </div>
                 <span class="status-badge" [class]="getStatusMeta(repo.status).cls">
                   @if (getStatusMeta(repo.status).cls === 'indexing') {
@@ -422,8 +421,8 @@
                   placeholder="https://github.com/owner/repo"
                   class="repo-input"
                 />
-                <button (click)="addRepo()" [disabled]="isAdding" class="add-btn">
-                  @if (isAdding) {
+                <button (click)="addRepo()" [disabled]="isAdding()" class="add-btn">
+                  @if (isAdding()) {
                     Adding...
                   } @else {
                     Add Repo
