@@ -11,6 +11,7 @@ export interface Repo {
   updated_at: string;  
   last_indexed_commit: string | null;
   file_count: number;
+  is_private?: boolean | null;
   stars?: number;
   forks?: number;
   last_updated?: string;

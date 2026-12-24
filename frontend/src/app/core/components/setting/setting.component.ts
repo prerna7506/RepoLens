@@ -6,13 +6,14 @@ import { SearchComponent } from '../search/search.component';
 import { AuthService } from '../../services/auth.service';
 import { PreferencesTabComponent } from '../preferences-tab/preferences-tab.component';
 import { UsageTabComponent } from '../usage-tab/usage-tab.component';
+import { GithubAccessTabComponent } from '../github-access-tab/github-access-tab.component';
 
-type SettingsTab = 'profile' | 'preferences' | 'usage';
+type SettingsTab = 'profile' | 'github' | 'preferences' | 'usage';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, SidebarComponent, SearchComponent, PreferencesTabComponent, UsageTabComponent],
+    imports: [CommonModule, FormsModule, SidebarComponent, SearchComponent, PreferencesTabComponent, UsageTabComponent, GithubAccessTabComponent],
   templateUrl: './setting.component.html',
   styleUrl: './setting.component.css',
 })
@@ -39,6 +40,7 @@ export class SettingsComponent implements OnInit {
 
   tabs = [
     { id: 'profile' as SettingsTab, label: 'Profile', icon: 'user' },
+    { id: 'github' as SettingsTab, label: 'GitHub access', icon: 'lock' },
     { id: 'preferences' as SettingsTab, label: 'Preferences', icon: 'sliders' },
     { id: 'usage' as SettingsTab, label: 'Usage & Limits', icon: 'bar-chart' },
   ];
@@ -66,6 +68,7 @@ export class SettingsComponent implements OnInit {
   }
 
   ngOnInit() {
+    if (this.auth.githubVisit()) this.activeTab = 'github';
     if (!this.auth.currentUser() && this.auth.isAuthenticated()) {
       this.auth.fetchProfile().subscribe({
         error: () => console.warn('Failed to load user profile'),

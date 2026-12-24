@@ -773,3 +773,27 @@
   width: 0%;
   transition: width 0.6s ease-out;
 }
+
+.add-message {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg-card));
+  font-size: 14px;
+  line-height: 1.5;
+}
+.add-message.good { background: color-mix(in srgb, var(--success) 14%, var(--bg-card)); }
+
+.private-prompt { margin-top: 16px; padding: 24px; border-radius: 12px; background: var(--accent-soft); }
+.private-prompt h3 { margin: 0 0 8px; font-size: 18px; color: var(--text-strong); }
+.private-prompt p { margin: 0 0 12px; max-width: 640px; font-size: 14px; line-height: 1.55; }
+.private-prompt .note { margin-bottom: 18px; color: var(--text-secondary); }
+.not-now { margin-left: 8px; background: none; border: 1px solid var(--border-strong); color: var(--text-strong); }
+
+.private-label {
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}

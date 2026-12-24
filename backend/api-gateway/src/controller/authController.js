@@ -112,6 +112,25 @@ async function githubCallback(req, res) {
     backToLogin('failed');
   }
 }
+async function refresh(req, res) {
+  const token = req.cookies.refreshToken;
+  if (!token) return res.status(401).json({ error: 'No refresh token' });
+
+  try {
+    const payload = verifyRefreshToken(token);
+    const result = await pool.query(
+      'SELECT id, username FROM users WHERE id = $1',
+      [payload.sub]
+    );
+    const user = result.rows[0];
+    if (!user) return res.status(401).json({ error: 'User not found' });
+
+    const accessToken = signAccessToken(user);
+    res.json({ accessToken });
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired refresh token' });
+  }
+}
 
 async function getMe(req, res) {
   try {

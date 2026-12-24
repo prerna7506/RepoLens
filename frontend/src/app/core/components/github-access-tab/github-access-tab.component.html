@@ -1,0 +1,44 @@
+@if (message()) {
+  <p class="message" role="status">{{ message() }}</p>
+}
+
+<div class="panel">
+  <div class="row">
+    <div>
+      <h3>Public repositories</h3>
+      <p>Included when you sign in.</p>
+    </div>
+    <span class="always">Always on</span>
+  </div>
+
+  <div class="row">
+    <div>
+      <h3>Private repositories</h3>
+      <p>
+        {{ isOn()
+          ? 'On. RepoLens can read the private repositories you add.'
+          : 'Off. Turning this on takes you to GitHub, which will ask for full read and write access because it has no read-only option here. RepoLens never changes your code.' }}
+      </p>
+    </div>
+    <button type="button" role="switch" class="switch" aria-label="Private repositories"
+      [attr.aria-checked]="isOn()" [disabled]="!user() || working()" (click)="toggle()"><span></span></button>
+  </div>
+
+  @if (asking() && isOn()) {
+    <div class="confirm" role="alert">
+      <h3>Turn off private repositories?</h3>
+      <p>
+        RepoLens will give up its GitHub access and stop checking private repositories for updates. GitHub will then
+        ask you to sign in again with public access only.
+      </p>
+      <label>
+        <input type="checkbox" [checked]="deleteRepos()" (change)="deleteRepos.set(!deleteRepos())" [disabled]="working()" />
+        Also delete my private repositories and their chat history from RepoLens
+      </label>
+      <div class="buttons">
+        <button type="button" class="off" [disabled]="working()" (click)="turnOff()">{{ working() ? 'Turning off…' : 'Turn off' }}</button>
+        <button type="button" class="keep" [disabled]="working()" (click)="asking.set(false)">Keep it on</button>
+      </div>
+    </div>
+  }
+</div>

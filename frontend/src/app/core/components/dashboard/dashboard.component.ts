@@ -1,4 +1,12 @@
-import { Component, OnInit, OnDestroy, Inject, PLATFORM_ID, signal, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  Inject,
+  PLATFORM_ID,
+  signal,
+  CUSTOM_ELEMENTS_SCHEMA,
+} from '@angular/core';
 import { isPlatformBrowser, DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -13,37 +21,35 @@ import { QueryService } from '../../services/query.service';
   selector: 'app-dashboard',
   standalone: true,
   imports: [FormsModule, SidebarComponent, SearchComponent, DatePipe],
-  schemas: [
-    CUSTOM_ELEMENTS_SCHEMA,
-  ], 
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './dashboard.component.html',
-  styleUrl: './dashboard.component.css'
+  styleUrl: './dashboard.component.css',
 })
 export class DashboardComponent implements OnInit, OnDestroy {
   username = '';
   repos = signal<Repo[]>([]);
   newRepoUrl = '';
-  isAdding = false;
-  taskStatus = '';
-  addError = '';
-
-  showConnectSection = false;
+  isAdding = signal(false);
+  taskStatus = signal('');
+  addError = signal('');
+  hiddenRepoUrl = signal('');
+  showConnectSection = signal(false);
   viewMode: 'grid' | 'list' = 'grid';
   stats = {
     totalIndexed: 0,
-    queries: 0
+    queries: 0,
   };
 
   private pollInterval: any;
   private statusStartTimes = new Map<string, number>();
-  private lastStatuses     = new Map<string, string>();
+  private lastStatuses = new Map<string, string>();
   private progressSpeed: Record<string, number> = {
-    'pending':   0.2,
-    'queued':    0.5,
-    'cloning':   1.2,
-    'parsing':   0.8,
-    'embedding': 0.6,
-    'completed': 0
+    pending: 0.2,
+    queued: 0.5,
+    cloning: 1.2,
+    parsing: 0.8,
+    embedding: 0.6,
+    completed: 0,
   };
 
   constructor(
@@ -52,7 +58,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     private repoService: RepoService,
     private router: Router,
     private queryService: QueryService,
-    @Inject(PLATFORM_ID) private platformId: Object
+    @Inject(PLATFORM_ID) private platformId: Object,
   ) {}
 
   ngOnInit() {
@@ -64,25 +70,38 @@ export class DashboardComponent implements OnInit, OnDestroy {
     } else {
       this.auth.refresh().subscribe({
         next: () => this.initDashboard(),
-        error: () => this.router.navigate(['/login'])
+        error: () => this.router.navigate(['/login']),
       });
     }
   }
 
   initDashboard() {
     this.auth.fetchProfile().subscribe({
-      next: (user) => { this.username = user.username; },
-      error: (err) => console.error('Failed to load profile:', err)
+      next: (user) => {
+        this.username = user.username;
+      },
+      error: (err) => console.error('Failed to load profile:', err),
     });
     this.loadRepos();
     this.loadQueryStats();
     this.pollInterval = setInterval(() => {
+      this.continueAfterGithub();
       this.loadRepos();
       this.loadQueryStats();
     }, 5000);
   }
 
-
+  private continueAfterGithub() {
+    const visit = this.auth.takeGithubVisit();
+    if (!visit?.repoUrl) return;
+    this.newRepoUrl = visit.repoUrl;
+    this.showConnectSection.set(true);
+    if (visit.cancelled) {
+      this.addError.set('You did not finish on GitHub, so private repositories are still off.');
+    } else {
+      this.addRepo();
+    }
+  }
   loadRepos() {
     this.repoService.getRepos().subscribe({
       next: (res) => {
@@ -90,17 +109,19 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.repos.set(res.repos);
         this.stats.totalIndexed = res.repos.reduce(
           (sum, r) => sum + (parseInt(r.file_count as any, 10) || 0),
-          0
+          0,
         );
       },
-      error: (err) => console.error('Failed to load repos:', err)
+      error: (err) => console.error('Failed to load repos:', err),
     });
   }
 
   loadQueryStats() {
     this.queryService.getStats().subscribe({
-      next: (res) => { this.stats.queries = res.totalQueries; },
-      error: (err) => console.error('Failed to load query stats:', err)
+      next: (res) => {
+        this.stats.queries = res.totalQueries;
+      },
+      error: (err) => console.error('Failed to load query stats:', err),
     });
   }
 
@@ -115,37 +136,56 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   addRepo() {
-    if (!this.newRepoUrl.trim() || this.isAdding) return;
-    this.isAdding = true;
-    this.taskStatus = '';
-    this.addError = '';
+    const url = this.newRepoUrl.trim();
+    if (!url || this.isAdding()) return;
+    this.isAdding.set(true);
+    this.clearAddMessages();
 
-    this.repoService.createRepo(this.newRepoUrl.trim()).subscribe({
+    this.repoService.createRepo(url).subscribe({
       next: (res) => {
         this.newRepoUrl = '';
-        this.taskStatus = '⏳ Queued for indexing...';
-        this.isAdding = false;
+        this.taskStatus.set(`Started indexing ${this.getRepoName(url)}.`);
+        this.isAdding.set(false);
         if (res.repo) {
-          this.repos.update(list => [res.repo, ...list]);
+          this.repos.update((list) => [res.repo, ...list.filter((r) => r.id !== res.repo.id)]);
         }
         this.loadRepos();
       },
       error: (err) => {
-        this.addError = err.error?.error || 'Failed to add repo';
-        this.isAdding = false;
-      }
+        this.isAdding.set(false);
+        this.showConnectSection.set(true); // the messages are shown there
+        if (err.error?.code !== 'REPO_NOT_VISIBLE') {
+          this.addError.set(err.error?.error || 'Failed to add repo');
+        } else if (this.auth.currentUser()?.private_access) {
+          this.addError.set(
+            'RepoLens can’t find this repository. Check the link. If it belongs to an organization, its owner may need to approve RepoLens on GitHub.',
+          );
+        } else {
+          this.hiddenRepoUrl.set(url);
+        }
+      },
     });
+  }
+
+  allowPrivateRepos() {
+    this.auth.loginWithGithub('private', { path: '/dashboard', repoUrl: this.hiddenRepoUrl() });
+  }
+
+  clearAddMessages() {
+    this.taskStatus.set('');
+    this.addError.set('');
+    this.hiddenRepoUrl.set('');
   }
 
   reindex(repoId: string) {
     this.http.post(`/api/repos/${repoId}/reindex`, {}).subscribe({
       next: () => this.loadRepos(),
-      error: (err) => console.error('Re-index failed:', err)
+      error: (err) => console.error('Re-index failed:', err),
     });
   }
 
   toggleConnect() {
-    this.showConnectSection = !this.showConnectSection;
+    this.showConnectSection.set(!this.showConnectSection());
   }
 
   toggleView(mode: 'grid' | 'list') {
@@ -176,12 +216,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   getStatusMeta(status: string) {
     const map: Record<string, { cls: string; label: string }> = {
-      'pending':   { cls: 'pending',  label: 'Pending' },
-      'queued':    { cls: 'queued',   label: 'Queued' },
-      'cloning':   { cls: 'indexing', label: 'Cloning...' },
-      'parsing':   { cls: 'indexing', label: 'Parsing AST...' },
-      'embedding': { cls: 'indexing', label: 'Embedding...' },
-      'completed': { cls: 'indexed',  label: 'Indexed' },
+      pending: { cls: 'pending', label: 'Pending' },
+      queued: { cls: 'queued', label: 'Queued' },
+      cloning: { cls: 'indexing', label: 'Cloning...' },
+      parsing: { cls: 'indexing', label: 'Parsing AST...' },
+      embedding: { cls: 'indexing', label: 'Embedding...' },
+      completed: { cls: 'indexed', label: 'Indexed' },
     };
     return map[status] || { cls: status, label: status };
   }
@@ -189,23 +229,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /* ── Progress ── */
   getProgress(status: string): number {
     const map: Record<string, number> = {
-      'pending':   5,
-      'queued':    15,
-      'cloning':   35,
-      'parsing':   60,
-      'embedding': 85,
-      'completed': 100
+      pending: 5,
+      queued: 15,
+      cloning: 35,
+      parsing: 60,
+      embedding: 85,
+      completed: 100,
     };
     return map[status] ?? 10;
   }
 
   getProgressLabel(status: string): string {
     const map: Record<string, string> = {
-      'pending':   'Waiting to start...',
-      'queued':    'Queued for processing...',
-      'cloning':   'Cloning repository...',
-      'parsing':   'Parsing AST...',
-      'embedding': 'Generating embeddings...',
+      pending: 'Waiting to start...',
+      queued: 'Queued for processing...',
+      cloning: 'Cloning repository...',
+      parsing: 'Parsing AST...',
+      embedding: 'Generating embeddings...',
     };
     return map[status] ?? status;
   }
@@ -227,11 +267,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.router.navigate(['/chat', repoId]);
   }
 
-    deleteRepo(repoId: string, event: Event) {
+  deleteRepo(repoId: string, event: Event) {
     event.stopPropagation();
     this.http.delete(`/api/repos/${repoId}`).subscribe({
-      next: () => this.repos.update(list => list.filter(r => r.id !== repoId)),
-      error: (err) => console.error('Delete failed:', err)
+      next: () => this.repos.update((list) => list.filter((r) => r.id !== repoId)),
+      error: (err) => console.error('Delete failed:', err),
     });
   }
   formatCount(n: number): string {

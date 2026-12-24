@@ -98,9 +98,12 @@ export class AuthService {
   }
 
   fetchProfile(): Observable<UserProfile> {
-    return this.http
-      .get<UserProfile>('/api/me', { withCredentials: true })
-      .pipe(tap((user) => this.currentUser.set(user)));
+    return this.http.get<UserProfile>('/api/me', { withCredentials: true }).pipe(
+      tap((user) => {
+        this.currentUser.set(user);
+        localStorage.setItem(ACCESS_KEY, user.private_access ? 'private' : 'public');
+      }),
+    );
   }
 
   updateProfile(payload: { name: string; username: string; email: string }) {
@@ -120,5 +123,22 @@ export class AuthService {
     this.currentUser.set(null);
     this.setAccessToken(null);
     this.router.navigate(['/login']);
+  }
+
+  takeGithubVisit(): GithubVisit | null {
+    const visit = this.githubVisit();
+    this.githubVisit.set(null);
+    return visit;
+  }
+
+  turnOffPrivateAccess(deleteRepos: boolean): Observable<{ deleted: number }> {
+    return this.http
+      .delete<{ deleted: number }>('/api/users/private-access', { params: { deleteRepos } })
+      .pipe(
+        tap(() => {
+          localStorage.setItem(ACCESS_KEY, 'public');
+          this.currentUser.update((user) => user && { ...user, private_access: false });
+        }),
+      );
   }
 }

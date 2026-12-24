@@ -1,0 +1,28 @@
+h3, p { margin: 0; }
+h3 { margin-bottom: 6px; font-size: 16px; color: var(--text-strong); }
+p { font-size: 14px; line-height: 1.55; color: var(--text-secondary); }
+
+.message { margin-bottom: 16px; padding: 14px 16px; border-radius: 10px; background: var(--bg-raised); color: var(--text); }
+.panel { padding: 8px 28px 28px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-card); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 22px 0; }
+.row + .row { border-top: 1px solid var(--border); }
+.row p { max-width: 560px; }
+.always { font-size: 14px; font-weight: 600; color: var(--success); white-space: nowrap; }
+
+.switch { flex: none; width: 56px; height: 32px; padding: 4px; border: 0; border-radius: 16px; background: var(--text-faint); cursor: pointer; }
+.switch span { display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch[aria-checked='true'] { background: var(--accent); }
+.switch[aria-checked='true'] span { transform: translateX(24px); }
+
+.confirm { padding: 22px 24px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 14%, var(--bg-card)); }
+.confirm p, .confirm label { color: var(--text); }
+.confirm label { display: flex; align-items: center; gap: 10px; margin: 16px 0; font-size: 14px; }
+.confirm input { width: 18px; height: 18px; accent-color: var(--accent); }
+.buttons { display: flex; gap: 12px; }
+.buttons button { height: 42px; padding: 0 18px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.off { border: 0; background: #b91c1c; color: #fff; }
+.keep { border: 1px solid var(--border-strong); background: none; color: var(--text-strong); }
+button:disabled { opacity: 0.6; cursor: default; }
+button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .switch span { transition: none; } }
