@@ -1,5 +1,7 @@
 # RepoLens
 
+![Tests](https://github.com/prerna7506/RepoLens/actions/workflows/tests.yml/badge.svg)
+
 **Ask questions about any GitHub repository in plain English, and get answers that link to the exact lines of code.**
 
 RepoLens clones a repository, splits it into functions and classes, and indexes it for search. When you ask a question, it finds the most relevant code, sends only that code to an AI model, and checks that every citation points to code the model was really shown.
@@ -30,11 +32,34 @@ RepoLens clones a repository, splits it into functions and classes, and indexes 
 1. **Check.** The API asks GitHub for the file list and refuses repositories that are too large.
 2. **Index.** The worker clones the repository and splits it into chunks. Tree-sitter finds functions, classes and methods in JavaScript, TypeScript, Python, Java, Go, Ruby, PHP, C, C++, Rust and Bash. Markdown is split by section and notebooks by cell. Other supported files, such as HTML, CSS, JSON, YAML, SQL and Vue, are split into blocks of lines.
 3. **Embed.** Each chunk is embedded on the worker with `BAAI/bge-small-en-v1.5`. Results are cached in Redis, so unchanged files are not embedded again.
-4. **Search.** A follow-up is first rewritten by a small AI model so it makes sense on its own. The question then runs two searches: by meaning (pgvector) and by keyword (Postgres full-text search). Reciprocal Rank Fusion merges the results.
+4. **Search.** A follow-up is first rewritten by a small AI model so it makes sense on its own. The question then runs two searches: by meaning (pgvector) and by keyword (Postgres full-text search, where matches in function and file names count more). Reciprocal Rank Fusion merges the results. Test files rank lower unless the question is about tests.
 5. **Answer.** The best chunks, up to about 3,000 tokens, go to `openai/gpt-oss-120b` on Groq. The answer is streamed to the page as it is written, followed by its citations.
 6. **Verify.** Every citation is compared with the code that was sent. **Verify answer** then checks the claims themselves, when you ask for it.
 
 Lockfiles, minified files, symbolic links, common JavaScript and TypeScript test files, and files over about 2 MB are skipped.
+
+## Search quality
+
+Measured on 36 questions about RepoLens, Express and Flask that were not used for tuning. "Before" is the first version of the hybrid search.
+
+| | Before | After |
+|---|---|---|
+| Right code is the first result | 22% | 47% |
+| Right code is in the top 5 | 67% | 75% |
+| Right code is in the top 10 | 75% | 83% |
+
+Three changes made the difference: keyword search now matches any word of the question and ranks the results, test files no longer push out the real code, and functions written as `res.json = function () {}` are recognised.
+
+With 36 questions, small differences can be chance. The first result improved the most.
+
+To run it, add the three repositories in RepoLens, keep the worker running, and then:
+
+```bash
+cd backend/api-gateway
+node evaluation/run.js
+```
+
+The questions are in `evaluation/questions.jsonl`. Use `questions-tuning.jsonl` when you change the search, so the first file stays a fair test.
 
 ## Tech stack
 
@@ -46,6 +71,7 @@ Lockfiles, minified files, symbolic links, common JavaScript and TypeScript test
 | Database | PostgreSQL with pgvector and full-text search |
 | Queue, cache and rate limits | Redis |
 | AI models (Groq) | `openai/gpt-oss-120b` and `openai/gpt-oss-20b` |
+| Tests | Node.js test runner, pytest, GitHub Actions |
 | Hosting | Vercel (frontend), Render (backend) |
 
 ## Getting started
@@ -146,6 +172,26 @@ npm start
 
 Open http://localhost:4200, sign in with GitHub and add a repository. The embedding model is downloaded the first time it's needed, so the first repository takes longer.
 
+## Tests
+
+**API gateway:** citations, streaming, search ranking, repository size, tokens and signing out.
+
+```bash
+cd backend/api-gateway
+npm test
+```
+
+**Worker:** splitting code into chunks. Run it from `backend/ingestion`, with the virtual environment active.
+
+```bash
+cd backend/ingestion
+source .venv/bin/activate
+pip install pytest
+python -m pytest
+```
+
+The tests need no database, Redis or API keys. GitHub Actions runs them, and a production build of the frontend, on every push to `main` and every pull request.
+
 ## Limits
 
 | Action | Limit per user |
@@ -171,7 +217,7 @@ Every `/api` route needs an `Authorization: Bearer <access token>` header.
 | `GET` | `/auth/github?access=` | Start signing in with GitHub (`public` or `private`) |
 | `GET` | `/auth/github/callback` | Finish signing in |
 | `POST` | `/auth/refresh` | Get a new access token |
-| `POST` | `/auth/logout` | Sign out |
+| `POST` | `/auth/logout` | Sign out and cancel the refresh token |
 | `GET` | `/api/me` | Your profile |
 | `PUT` | `/api/users/profile` | Update your profile |
 | `DELETE` | `/api/users/private-access?deleteRepos=` | Turn off private access, and delete private repositories if `true` |
@@ -209,8 +255,10 @@ RepoLens/
 ├── frontend/              Angular app
 ├── backend/
 │   ├── api-gateway/       REST API, sign-in, search, answers, notifications
+│   │   └── evaluation/    Search quality questions and script
 │   └── ingestion/         Worker: indexing, embeddings, overview agent
 ├── db/migrations/         Database tables, run in number order
+├── .github/workflows/     Tests and frontend deployment
 └── vercel.json            Frontend build and API rewrites
 ```
 
@@ -235,6 +283,8 @@ RepoLens/
 ## Security
 
 - Access tokens last 15 minutes. Refresh tokens last 7 days in an `httpOnly` cookie.
+- Signing out cancels the refresh token on the server, so a copied one stops working. Only a hash of it is kept in Redis, until the token would have expired. Other devices stay signed in. An access token that was already issued works until its 15 minutes are over.
+- If Redis can't be reached, sessions are not refreshed, because a cancelled token could not be recognised.
 - GitHub tokens are encrypted with AES-256-GCM before they are saved.
 - Private repositories are optional. RepoLens asks GitHub for the `repo` scope only when you allow private access, at sign-in or later. GitHub's scope also includes write access, but RepoLens only reads. You can turn it off in **Settings › GitHub access**.
 - Code from your repositories is sent to Groq to answer questions and write overviews. Keep that in mind for private code.

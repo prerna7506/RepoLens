@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const jwt = require('jsonwebtoken');
 
 
@@ -29,7 +30,7 @@ function signRefreshToken(user) {
   return jwt.sign(
     { sub: user.id },
     refreshSecret(),
-    { expiresIn: '7d' }
+    { expiresIn: '7d', jwtid: randomUUID() } // unique, so logout cancels only this one
   );
 }
 

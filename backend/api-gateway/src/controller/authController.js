@@ -9,6 +9,7 @@ const {
 
 const { encryptToken } = require('../utils/tokenCrypto');
 const { SCOPES, revoke } = require('../services/githubAccess');
+const { signOutToken, isSignedOut } = require('../services/signedOutTokens');
 const crypto = require('crypto');
 
 const COOKIE_OPTS = {
@@ -112,12 +113,27 @@ async function githubCallback(req, res) {
     backToLogin('failed');
   }
 }
+// The token's contents, or null if it is missing, changed or expired
+function readRefreshToken(token) {
+  try {
+    return verifyRefreshToken(token);
+  } catch {
+    return null;
+  }
+}
+
 async function refresh(req, res) {
   const token = req.cookies.refreshToken;
   if (!token) return res.status(401).json({ error: 'No refresh token' });
 
+  const payload = readRefreshToken(token);
+  if (!payload) return res.status(401).json({ error: 'Invalid or expired refresh token' });
+
   try {
-    const payload = verifyRefreshToken(token);
+    if (await isSignedOut(token)) {
+      return res.status(401).json({ error: 'This session was signed out' });
+    }
+
     const result = await pool.query(
       'SELECT id, username FROM users WHERE id = $1',
       [payload.sub]
@@ -125,10 +141,11 @@ async function refresh(req, res) {
     const user = result.rows[0];
     if (!user) return res.status(401).json({ error: 'User not found' });
 
-    const accessToken = signAccessToken(user);
-    res.json({ accessToken });
+    res.json({ accessToken: signAccessToken(user) });
   } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    // Redis or the database is down. Don't let a token in that we could not check.
+    logger.error('refresh_failed', { error: err.message });
+    res.status(503).json({ error: 'Could not refresh the session. Try again.' });
   }
 }
 
@@ -146,9 +163,20 @@ async function getMe(req, res) {
   }
 }
 
-function logout(req, res) {
+async function logout(req, res) {
+  const token = req.cookies.refreshToken;
   res.clearCookie('refreshToken', COOKIE_OPTS);
-  res.status(204).send();
+
+  const payload = token && readRefreshToken(token);
+  if (!payload) return res.status(204).send(); 
+
+  try {
+    await signOutToken(token, payload.exp);
+    res.status(204).send();
+  } catch (err) {
+    logger.error('logout_token_not_cancelled', { userId: payload.sub, error: err.message });
+    res.status(503).json({ error: 'Signed out here, but the session could not be cancelled.' });
+  }
 }
 
 module.exports = { redirectToGithub, githubCallback, refresh, logout, getMe };
