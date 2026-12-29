@@ -1,0 +1,36 @@
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the app find new commits on a repository?", "answers": [["backend/api-gateway/src/services/repoUpdates.js", "async function checkRepo("], ["backend/api-gateway/src/services/repoUpdates.js", "async function checkUserRepos"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How is a follow-up question rewritten?", "answers": [["backend/api-gateway/src/controller/queryController.js", "async function toSearchQuestion"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are code snippets trimmed to fit the token limit?", "answers": [["backend/api-gateway/src/controller/queryController.js", "function trimToContextLimit"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "What happens to a repository that is stuck while indexing?", "answers": [["backend/api-gateway/src/controller/repoController.js", "async function failStaleRepos"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are WebSocket connections authenticated?", "answers": [["backend/api-gateway/src/socket.js", "socket.handshake.auth.token"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are embeddings cached?", "answers": [["backend/ingestion/app/tasks/ingest.py", "def write_cache_for_finished_files"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "Which file types are skipped when indexing?", "answers": [["backend/ingestion/app/tasks/ingest.py", "SKIP_SUFFIXES = ("], ["backend/ingestion/app/tasks/ingest.py", "def get_language"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the agent know when to stop exploring?", "answers": [["backend/ingestion/app/agent/onboarding_tools.py", "def finish(self)"], ["backend/ingestion/app/agent/onboarding_agent.py", "def _explore_step"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How is the access token signed and how long does it last?", "answers": [["backend/api-gateway/src/utils/jwt.js", "expiresIn: '15m'"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does a user turn off private repository access?", "answers": [["backend/api-gateway/src/controller/userController.js", "async function turnOffPrivateAccess"], ["frontend/src/app/core/components/github-access-tab/github-access-tab.component.ts", "turnOff()"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How is source code coloured in the viewer?", "answers": [["frontend/src/app/core/utils/highlight.ts", "export function highlightLines"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the chat avoid scrolling down while the user is reading?", "answers": [["frontend/src/app/core/components/chat/chat.component.ts", "private isAtBottom()"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does Express set the Content-Type header?", "answers": [["lib/response.js", "res.type = function contentType"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does res.send handle buffers and strings?", "answers": [["lib/response.js", "res.send = function send"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How is the JSONP callback name cleaned?", "answers": [["lib/response.js", "res.jsonp = function jsonp"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How do I register a template engine?", "answers": [["lib/application.js", "app.engine = function engine"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How are views rendered and cached?", "answers": [["lib/application.js", "app.render = function render"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does req.accepts work?", "answers": [["lib/request.js", "req.accepts = function"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does Express know if the connection is HTTPS?", "answers": [["lib/request.js", "defineGetter(req, 'secure'"], ["lib/request.js", "defineGetter(req, 'protocol'"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does Express check if the client's cached copy is still fresh?", "answers": [["lib/request.js", "defineGetter(req, 'fresh'"]]}
+{"repo": "https://github.com/expressjs/express", "question": "What does createApplication return?", "answers": [["lib/express.js", "function createApplication"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How are several values added to one response header?", "answers": [["lib/response.js", "res.append = function append"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How do I turn a setting on or off?", "answers": [["lib/application.js", "app.enable = function enable"], ["lib/application.js", "app.disable = function disable"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does the MVC example load its controllers?", "answers": [["examples/mvc/lib/boot.js", "readdirSync"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask create the URL for an endpoint?", "answers": [["src/flask/app.py", "def url_for("], ["src/flask/helpers.py", "def url_for("]]}
+{"repo": "https://github.com/pallets/flask", "question": "How is the application context pushed and popped?", "answers": [["src/flask/ctx.py", "def push(self"], ["src/flask/ctx.py", "def pop(self, exc"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask find the error handler for an exception?", "answers": [["src/flask/sansio/app.py", "def _find_error_handler"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How are .env files loaded?", "answers": [["src/flask/cli.py", "def load_dotenv"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask decide if a template should be autoescaped?", "answers": [["src/flask/sansio/app.py", "def select_jinja_autoescape"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How is the instance folder found?", "answers": [["src/flask/sansio/app.py", "def auto_find_instance_path"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does the development server start?", "answers": [["src/flask/app.py", "def run("], ["src/flask/cli.py", "def run_command"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How can a function run after the current request?", "answers": [["src/flask/ctx.py", "def after_this_request("]]}
+{"repo": "https://github.com/pallets/flask", "question": "How is the HTTPS certificate option checked?", "answers": [["src/flask/cli.py", "class CertParamType"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask pack tuples and dates into the session cookie?", "answers": [["src/flask/json/tag.py", "class TaggedJSONSerializer"], ["src/flask/json/tag.py", "class TagTuple"], ["src/flask/json/tag.py", "class TagDateTime"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask answer OPTIONS requests automatically?", "answers": [["src/flask/app.py", "def make_default_options_response"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How do I load config from a Python file?", "answers": [["src/flask/config.py", "def from_pyfile"]]}

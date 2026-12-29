@@ -1,0 +1,48 @@
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How is a GitHub token encrypted before it is saved?", "answers": [["backend/api-gateway/src/utils/tokenCrypto.js", "createCipheriv"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "What stops two clicks on re-index from starting two jobs?", "answers": [["backend/api-gateway/src/controller/repoController.js", "status <> ALL($3::text[])"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the app check that a webhook really came from GitHub?", "answers": [["backend/api-gateway/src/controller/webhookController.js", "timingSafeEqual"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "Where are the vector and keyword search results combined?", "answers": [["backend/api-gateway/src/services/retrieval.js", "1 / (k + i + 1)"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are citations checked against the code the AI saw?", "answers": [["backend/api-gateway/src/utils/citations.js", "next > c.endLine"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "What happens when the user's daily token limit is reached?", "answers": [["backend/api-gateway/src/middleware/tokenBudget.js", "You have used all your AI tokens"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does rate limiting work when Redis is down?", "answers": [["backend/api-gateway/src/middleware/rateLimiter.js", "function hitMemory"], ["backend/api-gateway/src/middleware/rateLimiter.js", "rate_limiter_using_memory"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How is a private repository cloned?", "answers": [["backend/ingestion/app/tasks/ingest.py", "x-access-token:"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are long functions split into smaller chunks?", "answers": [["backend/ingestion/app/chunker.py", "def chunk_generic"], ["backend/ingestion/app/chunker.py", "def _spans"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the agent avoid saving the same note twice?", "answers": [["backend/ingestion/app/agent/onboarding_tools.py", "SequenceMatcher(None"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "Which table stores the embeddings?", "answers": [["db/migrations/001_init.sql", "CREATE TABLE IF NOT EXISTS embeddings"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the frontend get a new access token after a 401?", "answers": [["frontend/src/app/core/interceptors/auth.interceptor.ts", "refreshInFlight = auth.refresh()"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How does the site remember light or dark mode?", "answers": [["frontend/src/app/core/services/theme.service.ts", "localStorage.setItem('theme'"], ["frontend/src/app/core/services/theme.service.ts", "savedPreference(): ThemePreference"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are very large repositories refused?", "answers": [["backend/api-gateway/src/services/repoSize.js", "megabytes > MAX_REPO_MB"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "What does checkVisible do?", "answers": [["backend/api-gateway/src/controller/repoController.js", "async function checkVisible"]]}
+{"repo": "https://github.com/prerna7506/RepoLens", "question": "How are Jupyter notebooks converted to text?", "answers": [["backend/ingestion/app/chunker.py", "def notebook_to_text"], ["backend/api-gateway/src/controller/repoController.js", "function notebookToText"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does Express send a JSON response?", "answers": [["lib/response.js", "res.json = function json"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How is a cookie signed when it is set?", "answers": [["lib/response.js", "'s:' + sign("]]}
+{"repo": "https://github.com/expressjs/express", "question": "Where does Express build the body of a redirect?", "answers": [["lib/response.js", "res.redirect = function redirect"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does Express find a template file on disk?", "answers": [["lib/view.js", "View.prototype.lookup"], ["lib/view.js", "View.prototype.resolve"]]}
+{"repo": "https://github.com/expressjs/express", "question": "What does app.use do when it is given another Express app?", "answers": [["lib/application.js", "app.use = function use"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How is the ETag generated?", "answers": [["lib/utils.js", "function createETagGenerator"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How do I make the browser download a file?", "answers": [["lib/response.js", "res.download = function download"]]}
+{"repo": "https://github.com/expressjs/express", "question": "What happens if no handler matches a request?", "answers": [["lib/application.js", "app.handle = function handle"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does req.ip decide which address to trust?", "answers": [["lib/request.js", "defineGetter(req, 'ip'"], ["lib/utils.js", "exports.compileTrust"]]}
+{"repo": "https://github.com/expressjs/express", "question": "Where are the default settings of an app configured?", "answers": [["lib/application.js", "app.defaultConfiguration = function"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does res.format choose which type to send?", "answers": [["lib/response.js", "res.format = function"]]}
+{"repo": "https://github.com/expressjs/express", "question": "Where is the query string parsed?", "answers": [["lib/utils.js", "function parseExtendedQueryString"], ["lib/utils.js", "exports.compileQueryParser"], ["lib/request.js", "defineGetter(req, 'query'"]]}
+{"repo": "https://github.com/expressjs/express", "question": "What does app.listen do?", "answers": [["lib/application.js", "app.listen = function listen"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How is a cookie removed from the browser?", "answers": [["lib/response.js", "res.clearCookie = function"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does the login example check a password?", "answers": [["examples/auth/index.js", "function authenticate"]]}
+{"repo": "https://github.com/expressjs/express", "question": "How does Express detect an AJAX request?", "answers": [["lib/request.js", "defineGetter(req, 'xhr'"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask turn the return value of a view into a response?", "answers": [["src/flask/app.py", "def make_response(self"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How is the session cookie signed?", "answers": [["src/flask/sessions.py", "def get_signing_serializer"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask decide whether to send the session cookie?", "answers": [["src/flask/sessions.py", "def should_set_cookie"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How are flashed messages stored?", "answers": [["src/flask/helpers.py", "def flash("]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does the flask command find the application?", "answers": [["src/flask/cli.py", "def find_best_app"], ["src/flask/cli.py", "def locate_app"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How can config values be read from environment variables?", "answers": [["src/flask/config.py", "def from_prefixed_env"], ["src/flask/config.py", "def from_envvar"]]}
+{"repo": "https://github.com/pallets/flask", "question": "What runs before each request is dispatched?", "answers": [["src/flask/app.py", "def preprocess_request"], ["src/flask/app.py", "def full_dispatch_request"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How are unhandled exceptions turned into a 500 error?", "answers": [["src/flask/app.py", "def handle_exception(self"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How are files from a folder served safely?", "answers": [["src/flask/helpers.py", "def send_from_directory"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How is a blueprint registered on an app?", "answers": [["src/flask/sansio/blueprints.py", "def register(self, app"], ["src/flask/sansio/app.py", "def register_blueprint"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does MethodView pick which method to call?", "answers": [["src/flask/views.py", "getattr(self, request.method.lower()"]]}
+{"repo": "https://github.com/pallets/flask", "question": "Which code prints the list of routes?", "answers": [["src/flask/cli.py", "def routes_command"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How can a response be streamed while keeping the request context?", "answers": [["src/flask/helpers.py", "def generator()"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How are dates and UUIDs converted to JSON?", "answers": [["src/flask/json/provider.py", "def _default(o"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How does Flask run async views?", "answers": [["src/flask/app.py", "def ensure_sync"], ["src/flask/app.py", "def async_to_sync"]]}
+{"repo": "https://github.com/pallets/flask", "question": "How do templates search the folders of blueprints?", "answers": [["src/flask/templating.py", "def _iter_loaders"]]}

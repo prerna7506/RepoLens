@@ -141,6 +141,8 @@ def _spans(lines, start, end, kind, name):
 # ── Syntax-tree chunking for every supported language ─────
 def _node_name(node, src: bytes) -> str:
     n = node.child_by_field_name("name")
+    if n is None:  # JS `res.json = function () {...}`
+        n = node.child_by_field_name("left")
     if n is None:  # C / C++: the name sits inside nested declarators
         d = node.child_by_field_name("declarator")
         while d is not None and d.child_by_field_name("declarator") is not None:
@@ -189,13 +191,33 @@ def parse_ast(code: str, language: str, top_level: bool = True):
             v = node.child_by_field_name("value")
             if v is not None and v.type in ("arrow_function", "function_expression", "function"):
                 return "function"
+        # JS/TS: res.json = function json() {...}
+        if node.type == "assignment_expression":
+            v = node.child_by_field_name("right")
+            if v is not None and v.type in ("arrow_function", "function_expression"):
+                return "function"
         return None
 
     def outer(node):
         n = node
-        while n.parent is not None and n.parent.type in _WRAPPERS | {"lexical_declaration", "variable_declaration"}:
+        while n.parent is not None and n.parent.type in _WRAPPERS | {
+                "lexical_declaration", "variable_declaration", "expression_statement"}:
             n = n.parent
         return n
+
+    def first_line(node):
+        """Includes the comment right above, because it explains the code in words."""
+        n = outer(node)
+        line = n.start_point[0] + 1
+        above = n.prev_named_sibling
+        while above is not None and "comment" in above.type:
+            gap = lines[above.end_point[0] + 1:line - 1]
+            alone = not lines[above.start_point[0]][:above.start_point[1]].strip()
+            if not alone or len(gap) > 1 or any(text.strip() for text in gap):
+                break
+            line = above.start_point[0] + 1
+            above = above.prev_named_sibling
+        return line
 
     def first_member_line(node):
         """Line where the class's first method starts, so the class chunk
@@ -204,7 +226,7 @@ def parse_ast(code: str, language: str, top_level: bool = True):
         while todo:
             n = todo.pop()
             if kind_of(n) in ("function", "method"):
-                line = outer(n).start_point[0] + 1
+                line = first_line(n)
                 best = line if best is None else min(best, line)
             else:
                 todo.extend(n.named_children)
@@ -232,6 +254,8 @@ def parse_ast(code: str, language: str, top_level: bool = True):
                 name = f"{owner}.{name}"
             span = outer(node)
             start, end = span.start_point[0] + 1, span.end_point[0] + 1
+            if kind != "import":
+                start = first_line(node)
             if span.end_point[1] == 0 and end > start:
                 end -= 1  # node ends at the newline, not on the next line
             if kind == "class":
